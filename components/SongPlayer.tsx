@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchLyrics } from "@/lib/backend";
 import { parseLrc, activeLineIndex, type LrcLine } from "@/lib/lrc";
+import PitchMonitor from "@/components/PitchMonitor";
 
 interface SongData {
   id: string;
@@ -245,6 +246,9 @@ export default function SongPlayer({ song }: { song: SongData }) {
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
       />
+
+      {/* Live-Tonhöhen-Anzeige (optional, für echte Songs ohne Noten) */}
+      <PitchMonitor />
     </div>
   );
 }
