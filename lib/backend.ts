@@ -22,13 +22,15 @@ export interface BackendSong {
   videoUrl: string | null;
 }
 
-function toFullUrl<T extends { audio: string; coverUrl: string | null }>(s: T): T {
+function toFullUrl<
+  T extends { audio: string; coverUrl: string | null; videoUrl: string | null }
+>(s: T): T {
+  const tok = encodeURIComponent(BACKEND_KEY);
   return {
     ...s,
-    audio: `${BACKEND_URL}${s.audio}?token=${encodeURIComponent(BACKEND_KEY)}`,
-    coverUrl: s.coverUrl
-      ? `${BACKEND_URL}${s.coverUrl}?token=${encodeURIComponent(BACKEND_KEY)}`
-      : null,
+    audio: `${BACKEND_URL}${s.audio}?token=${tok}`,
+    coverUrl: s.coverUrl ? `${BACKEND_URL}${s.coverUrl}?token=${tok}` : null,
+    videoUrl: s.videoUrl ? `${BACKEND_URL}${s.videoUrl}?token=${tok}` : null,
   };
 }
 
