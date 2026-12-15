@@ -27,7 +27,7 @@ export interface KaraokeSongData {
 }
 
 const DIFFICULTIES = {
-  easy: { perfect: 0.8, good: 1.5, label: "Leicht" },
+  easy: { perfect: 1.6, good: 3.0, label: "Leicht" },
   medium: { perfect: 0.5, good: 1.0, label: "Mittel" },
   hard: { perfect: 0.25, good: 0.5, label: "Schwer" },
 } as const;
@@ -266,9 +266,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const w = parent.clientWidth;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(380 * dpr);
+      canvas.height = Math.floor(570 * dpr);
       canvas.style.width = "100%";
-      canvas.style.height = "380px";
+      canvas.style.height = "570px";
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -289,7 +289,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   }, [monitor, monitorVolume]);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{song.title}</h1>
