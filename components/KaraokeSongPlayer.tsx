@@ -42,11 +42,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState(1);
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  const [monitor, setMonitor] = useState(true);
+  const [monitorVolume, setMonitorVolume] = useState(0.5);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const monitorGainRef = useRef<GainNode | null>(null);
   const rafRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitNotesRef = useRef<Set<number>>(new Set());
@@ -64,12 +67,19 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const ctx = new AudioContext();
+      const ctx = new AudioContext({ latencyHint: "interactive" });
       await ctx.resume().catch(() => {});
+      const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.4;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      source.connect(analyser);
+      // Monitoring: eigene Stimme live + latenzarm wiedergeben
+      const monitorGain = ctx.createGain();
+      monitorGain.gain.value = monitor ? monitorVolume : 0;
+      source.connect(monitorGain);
+      monitorGain.connect(ctx.destination);
+      monitorGainRef.current = monitorGain;
       audioCtxRef.current = ctx;
       analyserRef.current = analyser;
 
@@ -85,7 +95,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     } catch {
       setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
     }
-  }, []);
+  }, [monitor, monitorVolume]);
 
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
@@ -244,6 +254,12 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     if (audioRef.current) audioRef.current.volume = volume;
   }, [volume]);
 
+  useEffect(() => {
+    if (monitorGainRef.current) {
+      monitorGainRef.current.gain.value = monitor ? monitorVolume : 0;
+    }
+  }, [monitor, monitorVolume]);
+
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between">
@@ -251,9 +267,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{song.title}</h1>
           <p className="text-gray-500">{song.artist}</p>
         </div>
-        <a href="/" className="text-sm text-gray-500 transition hover:text-brand">
-          ← Zurück
-        </a>
+        <div className="flex items-center gap-4">
+          <a href="/settings" className="text-sm text-gray-500 transition hover:text-brand">
+            ⚙️ Einstellungen
+          </a>
+          <a href="/" className="text-sm text-gray-500 transition hover:text-brand">
+            ← Zurück
+          </a>
+        </div>
       </div>
 
       {/* Lautstärke */}
@@ -305,6 +326,35 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="mb-5 flex flex-col items-center gap-2">
+            <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+              <input
+                type="checkbox"
+                checked={monitor}
+                onChange={(e) => setMonitor(e.target.checked)}
+                className="h-4 w-4 accent-brand"
+              />
+              Eigene Stimme wiedergeben (Monitoring)
+            </label>
+            {monitor && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm">🎙️</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={monitorVolume}
+                  onChange={(e) => setMonitorVolume(Number(e.target.value))}
+                  className="w-40 accent-brand"
+                />
+                <span className="w-9 text-right text-sm text-gray-500">
+                  {Math.round(monitorVolume * 100)}%
+                </span>
+              </div>
+            )}
           </div>
 
           <button
