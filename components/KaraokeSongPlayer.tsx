@@ -162,6 +162,20 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         c.closePath();
         c.fill();
         c.globalAlpha = 1;
+        // Silben-Text + springender Punkt über der aktuellen Silbe (nur mittel + leicht)
+        if (difficulty !== "hard" && note.text) {
+          c.fillStyle = "#1e293b";
+          c.font = "bold 12px sans-serif";
+          c.textAlign = "left";
+          c.fillText(note.text, x1 + 2, y1 - 5);
+          if (t >= note.start && t <= note.start + note.duration) {
+            const tw = c.measureText(note.text).width;
+            c.fillStyle = "#dc2626";
+            c.beginPath();
+            c.arc(x1 + 2 + tw / 2, y1 - 13, 4, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
       });
 
       c.strokeStyle = "#fbbf24";
@@ -184,7 +198,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         }
       }
     },
-    [song, midiMin, midiMax]
+    [song, midiMin, midiMax, difficulty]
   );
 
   const tick = useCallback(() => {
