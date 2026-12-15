@@ -33,6 +33,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [currentLyric, setCurrentLyric] = useState(-1);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [volume, setVolume] = useState(1);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -104,7 +105,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
       const nowX = padL + plotW * 0.2;
-      const pxPerSec = plotW / 5;
+      const pxPerSec = plotW / 8; // 8 Sekunden Vorausschau
       const y = (midi: number) => padT + ((midiMax - midi) / (midiMax - midiMin)) * plotH;
 
       c.clearRect(0, 0, W, H);
@@ -230,6 +231,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
   useEffect(() => () => stop(), [stop]);
 
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+  }, [volume]);
+
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-4 flex items-center justify-between">
@@ -240,6 +245,23 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         <a href="/" className="text-sm text-gray-500 transition hover:text-brand">
           ← Zurück
         </a>
+      </div>
+
+      {/* Lautstärke */}
+      <div className="mb-4 flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+        <span className="text-lg">🔊</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={volume}
+          onChange={(e) => setVolume(Number(e.target.value))}
+          className="flex-1 accent-brand"
+        />
+        <span className="w-10 text-right text-sm font-semibold text-gray-600">
+          {Math.round(volume * 100)}%
+        </span>
       </div>
 
       <audio
