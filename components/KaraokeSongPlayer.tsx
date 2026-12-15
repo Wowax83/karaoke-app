@@ -8,6 +8,7 @@ export interface KaraokeNote {
   duration: number;
   midi: number;
   golden?: boolean;
+  text?: string;
 }
 export interface KaraokeLine {
   start: number;

@@ -6,6 +6,7 @@ export interface Note {
   duration: number;
   midi: number;
   golden?: boolean;
+  text?: string;
 }
 
 export interface BackendSong {
