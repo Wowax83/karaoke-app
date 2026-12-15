@@ -1,0 +1,376 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { detectPitch, freqToMidi } from "@/lib/pitch";
+
+export interface KaraokeNote {
+  start: number;
+  duration: number;
+  midi: number;
+}
+export interface KaraokeLine {
+  start: number;
+  text: string;
+}
+export interface KaraokeSongData {
+  id: string;
+  title: string;
+  artist: string;
+  notes: KaraokeNote[];
+  lyrics: KaraokeLine[];
+  audio: string;
+  coverUrl: string | null;
+}
+
+// Echter Karaoke-Player: spielt die echte Audio ab, erkennt die gesungene
+// Tonhöhe und scored gegen die extrahierten Noten (UltraStar-Look).
+export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
+  const [phase, setPhase] = useState<"idle" | "running" | "done">("idle");
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [currentPitch, setCurrentPitch] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const [currentLyric, setCurrentLyric] = useState(-1);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number>(0);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hitNotesRef = useRef<Set<number>>(new Set());
+
+  const midiMin = Math.min(...song.notes.map((n) => n.midi)) - 2;
+  const midiMax = Math.max(...song.notes.map((n) => n.midi)) + 2;
+  const totalNotes = song.notes.length;
+  const hitCount = score;
+  const finalScore = totalNotes ? Math.round((hitCount / totalNotes) * 10000) : 0;
+  const percent = totalNotes ? Math.round((hitCount / totalNotes) * 100) : 0;
+  const stars = percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : percent >= 25 ? 2 : 1;
+
+  const start = useCallback(async () => {
+    setError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const ctx = new AudioContext();
+      await ctx.resume().catch(() => {});
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.4;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+
+      hitNotesRef.current = new Set();
+      const audio = audioRef.current;
+      if (audio) await audio.play().catch(() => {});
+
+      setPhase("running");
+      setCurrentTime(0);
+      setScore(0);
+      setCurrentLyric(-1);
+      setFeedback("");
+    } catch {
+      setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
+    }
+  }, []);
+
+  const stop = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
+    audioRef.current?.pause();
+  }, []);
+
+  const drawCanvas = useCallback(
+    (t: number, pitch: number | null) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const c = canvas.getContext("2d");
+      if (!c) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = canvas.width / dpr;
+      const H = canvas.height / dpr;
+      const padL = 44;
+      const padR = 12;
+      const padT = 10;
+      const padB = 16;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const nowX = padL + plotW * 0.2;
+      const pxPerSec = plotW / 5;
+      const y = (midi: number) => padT + ((midiMax - midi) / (midiMax - midiMin)) * plotH;
+
+      c.clearRect(0, 0, W, H);
+
+      song.notes.forEach((note, i) => {
+        const x1 = nowX + (note.start - t) * pxPerSec;
+        const x2 = nowX + (note.start + note.duration - t) * pxPerSec;
+        if (x2 < padL || x1 > W - padR) return;
+        const y1 = y(note.midi + 0.45);
+        const y2 = y(note.midi - 0.45);
+        const hit = hitNotesRef.current.has(i);
+        const done = t > note.start + note.duration;
+        if (hit) c.fillStyle = "#22c55e";
+        else if (done) c.fillStyle = "#ef4444";
+        else c.fillStyle = "#3b82f6";
+        c.globalAlpha = done ? 0.5 : 1;
+        const r = Math.min(8, (y2 - y1) / 2, (x2 - x1) / 2);
+        c.beginPath();
+        const rr = Math.max(0, Math.min(r, (x2 - x1) / 2, (y2 - y1) / 2));
+        c.moveTo(x1 + rr, y1);
+        c.arcTo(x2, y1, x2, y2, rr);
+        c.arcTo(x2, y2, x1, y2, rr);
+        c.arcTo(x1, y2, x1, y1, rr);
+        c.arcTo(x1, y1, x2, y1, rr);
+        c.closePath();
+        c.fill();
+        c.globalAlpha = 1;
+      });
+
+      c.strokeStyle = "#fbbf24";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(nowX, padT);
+      c.lineTo(nowX, padT + plotH);
+      c.stroke();
+
+      if (pitch !== null) {
+        const m = freqToMidi(pitch);
+        if (m >= midiMin && m <= midiMax) {
+          c.fillStyle = "#dc2626";
+          c.beginPath();
+          c.arc(nowX, y(m), 7, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = "#fff";
+          c.font = "11px sans-serif";
+          c.fillText(m.toFixed(0), nowX + 12, y(m) + 4);
+        }
+      }
+    },
+    [song, midiMin, midiMax]
+  );
+
+  const tick = useCallback(() => {
+    const audio = audioRef.current;
+    const analyser = analyserRef.current;
+    if (!audio || !analyser) return;
+    const t = audio.currentTime;
+
+    const buf = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(buf);
+    const ctx = audioCtxRef.current;
+    const pitch = ctx ? detectPitch(buf, ctx.sampleRate) : null;
+    setCurrentPitch(pitch);
+
+    let fb = "";
+    if (pitch !== null) {
+      const m = freqToMidi(pitch);
+      for (let i = 0; i < song.notes.length; i++) {
+        const note = song.notes[i];
+        if (t >= note.start && t <= note.start + note.duration) {
+          const diff = Math.abs(m - note.midi);
+          if (diff <= 0.3) {
+            hitNotesRef.current.add(i);
+            fb = "Perfect!";
+          } else if (diff <= 0.7) fb = "Good";
+          else fb = "Daneben…";
+          break;
+        }
+      }
+    }
+    setFeedback(fb);
+
+    let line = -1;
+    for (let i = 0; i < song.lyrics.length; i++) {
+      if (t >= song.lyrics[i].start) line = i;
+    }
+    setCurrentLyric(line);
+    setCurrentTime(t);
+    setScore(hitNotesRef.current.size);
+
+    drawCanvas(t, pitch);
+
+    if (duration > 0 && t >= duration) {
+      setPhase("done");
+      return;
+    }
+    rafRef.current = requestAnimationFrame(tick);
+  }, [song, duration, drawCanvas]);
+
+  useEffect(() => {
+    if (phase === "running") rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [phase, tick]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const resize = () => {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const w = parent.clientWidth;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(220 * dpr);
+      canvas.style.width = "100%";
+      canvas.style.height = "220px";
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    if (canvas.parentElement) ro.observe(canvas.parentElement);
+    return () => ro.disconnect();
+  }, [phase]);
+
+  useEffect(() => () => stop(), [stop]);
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{song.title}</h1>
+          <p className="text-gray-500">{song.artist}</p>
+        </div>
+        <a href="/" className="text-sm text-gray-500 transition hover:text-brand">
+          ← Zurück
+        </a>
+      </div>
+
+      <audio
+        ref={audioRef}
+        src={song.audio}
+        preload="auto"
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onEnded={() => setPhase("done")}
+      />
+
+      {phase === "idle" && (
+        <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-gray-100 text-center">
+          {error && <p className="mb-3 text-red-500">{error}</p>}
+          <p className="mb-4 text-gray-600">
+            Erlaube den Mikrofon-Zugriff und singe die Noten. Die App erkennt deine Tonhöhe und zählt Punkte.
+          </p>
+          <button
+            onClick={start}
+            className="rounded-full bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark"
+          >
+            🎤 Mikrofon freigeben &amp; starten
+          </button>
+        </div>
+      )}
+
+      {(phase === "running" || phase === "done") && (
+        <div
+          className="relative overflow-hidden rounded-2xl border border-blue-200"
+          style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
+        >
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(0deg, transparent 0px, transparent 39px, rgba(255,255,255,0.25) 39px, rgba(255,255,255,0.25) 40px)",
+            }}
+          />
+          <div className="relative">
+            <div className="flex justify-center px-4 pt-6">
+              <div className="flex min-h-[100px] w-full max-w-md items-center justify-center rounded-[50%] border-4 border-white/70 bg-gradient-to-b from-white via-white to-blue-100 px-10 py-6 text-center shadow-[0_0_35px_rgba(255,255,255,0.55)]">
+                <p className="text-2xl font-bold leading-snug text-gray-900 sm:text-3xl">
+                  {currentLyric >= 0 ? song.lyrics[currentLyric].text : "Bereit…"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 px-3 py-4 sm:gap-3 sm:px-4">
+              <div className="min-w-0 flex-1">
+                <canvas ref={canvasRef} width={1000} height={220} className="w-full" />
+              </div>
+              <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
+                <div className="w-full rounded-lg border-2 border-red-900 bg-gradient-to-b from-red-500 to-red-700 py-2 text-center shadow-md">
+                  <span className="font-mono text-lg font-bold tracking-wider text-white sm:text-xl">
+                    {String(finalScore).padStart(5, "0")}
+                  </span>
+                </div>
+                <span className="text-xs text-blue-900/70">
+                  Ton: {currentPitch !== null ? freqToMidi(currentPitch).toFixed(1) : "—"}
+                </span>
+                {feedback && (
+                  <span
+                    className={`rounded-full px-3 py-1 text-sm font-bold text-white shadow ${
+                      feedback === "Perfect!"
+                        ? "bg-gradient-to-b from-green-400 to-green-600"
+                        : feedback === "Good"
+                        ? "bg-gradient-to-b from-blue-400 to-blue-600"
+                        : "bg-gradient-to-b from-orange-400 to-orange-600"
+                    }`}
+                  >
+                    {feedback}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-4 py-3 text-center">
+              {currentLyric >= 0 && (
+                <p className="text-lg font-medium text-gray-700">
+                  {song.lyrics[currentLyric].text}
+                </p>
+              )}
+              {currentLyric + 1 < song.lyrics.length && (
+                <p className="text-gray-500">{song.lyrics[currentLyric + 1].text}</p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
+              <span className="text-sm font-bold text-white">ZEIT</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-700">
+                <div
+                  className="h-full rounded-full bg-white transition-[width] duration-100"
+                  style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+                />
+              </div>
+              <span className="font-mono text-sm font-bold text-white">
+                {formatTime(currentTime)}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {phase === "done" && (
+        <div className="mt-6 rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
+          <h2 className="text-2xl font-bold text-gray-900">Ergebnis</h2>
+          <p className="mt-2 text-4xl font-black text-brand">
+            {finalScore.toString().padStart(5, "0")}
+          </p>
+          <p className="mt-1 text-lg text-gray-500">{"★".repeat(stars)}{"☆".repeat(5 - stars)}</p>
+          <p className="mt-2 text-gray-600">
+            {hitCount} von {totalNotes} Noten getroffen ({percent} %)
+          </p>
+          <button
+            onClick={() => {
+              stop();
+              setPhase("idle");
+              setScore(0);
+            }}
+            className="mt-4 rounded-full bg-brand px-6 py-2.5 font-semibold text-white transition hover:bg-brand-dark"
+          >
+            Nochmal
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatTime(s: number): string {
+  if (!isFinite(s) || s < 0) return "0:00";
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2, "0")}`;
+}

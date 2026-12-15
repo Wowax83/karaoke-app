@@ -74,7 +74,7 @@ export default function Home() {
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {songs.slice(0, 90).map((s) => (
+            {songs.filter((s) => !s.karaoke).slice(0, 90).map((s) => (
               <a
                 key={s.id}
                 href={`/song/${s.id}`}
@@ -100,6 +100,43 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      {/* Karaoke (eigene Lieder mit Noten) */}
+      {songs.filter((s) => s.karaoke).length > 0 && (
+        <section className="mx-auto max-w-5xl px-4 pb-10">
+          <h2 className="mb-4 text-xl font-semibold text-gray-800">
+            Karaoke — eigene Lieder (mit Tonleiter + Punktewertung)
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {songs.filter((s) => s.karaoke).map((s) => (
+              <a
+                key={s.id}
+                href={`/karaoke/${s.id}`}
+                className="group flex items-center gap-3 rounded-xl border border-brand/20 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                {s.coverUrl ? (
+                  <img
+                    src={s.coverUrl}
+                    alt={s.title}
+                    className="h-12 w-12 shrink-0 rounded-md object-cover"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+                    ♪
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-gray-800">{s.title}</p>
+                  <p className="truncate text-sm text-gray-500">{s.artist}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-brand px-2 py-1 text-xs font-bold text-white">
+                  🎤 Karaoke
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Übungs-Songs (Demo mit Noten + Scoring) */}
       <section className="mx-auto max-w-5xl px-4 pb-16">

@@ -1,25 +1,25 @@
 export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
 export const BACKEND_KEY = process.env.NEXT_PUBLIC_BACKEND_KEY || "";
 
+export interface Note {
+  start: number;
+  duration: number;
+  midi: number;
+}
+
 export interface BackendSong {
   id: string;
   title: string;
   artist: string;
   album: string;
   ext: string;
+  karaoke: boolean;
+  notes: Note[] | null;
   audio: string;
   coverUrl: string | null;
 }
 
-function toFullUrl(s: {
-  id: string;
-  title: string;
-  artist: string;
-  album: string;
-  ext: string;
-  audio: string;
-  coverUrl: string | null;
-}): BackendSong {
+function toFullUrl<T extends { audio: string; coverUrl: string | null }>(s: T): T {
   return {
     ...s,
     audio: `${BACKEND_URL}${s.audio}?token=${encodeURIComponent(BACKEND_KEY)}`,
