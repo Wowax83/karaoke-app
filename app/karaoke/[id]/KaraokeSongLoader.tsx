@@ -18,10 +18,14 @@ export default function KaraokeSongLoader({ id }: { id: string }) {
         setError(true);
         return;
       }
-      const lr = await fetchLyrics(id);
-      const lyrics = lr.lyrics
-        ? parseLrc(lr.lyrics).map((l) => ({ start: l.time, text: l.text }))
-        : [];
+      // Lyrics: aus der UltraStar .txt (song.lyrics), sonst Fallback LRCLIB
+      let lyrics = s.lyrics || [];
+      if (!lyrics.length) {
+        const lr = await fetchLyrics(id);
+        lyrics = lr.lyrics
+          ? parseLrc(lr.lyrics).map((l) => ({ start: l.time, text: l.text }))
+          : [];
+      }
       setSong({
         id: s.id,
         title: s.title,
@@ -30,6 +34,7 @@ export default function KaraokeSongLoader({ id }: { id: string }) {
         lyrics,
         audio: s.audio,
         coverUrl: s.coverUrl,
+        videoUrl: s.videoUrl,
       });
     })();
   }, [id]);

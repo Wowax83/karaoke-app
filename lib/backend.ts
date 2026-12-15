@@ -5,6 +5,7 @@ export interface Note {
   start: number;
   duration: number;
   midi: number;
+  golden?: boolean;
 }
 
 export interface BackendSong {
@@ -15,8 +16,10 @@ export interface BackendSong {
   ext: string;
   karaoke: boolean;
   notes: Note[] | null;
+  lyrics: { start: number; text: string }[] | null;
   audio: string;
   coverUrl: string | null;
+  videoUrl: string | null;
 }
 
 function toFullUrl<T extends { audio: string; coverUrl: string | null }>(s: T): T {

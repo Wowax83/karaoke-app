@@ -7,6 +7,7 @@ export interface KaraokeNote {
   start: number;
   duration: number;
   midi: number;
+  golden?: boolean;
 }
 export interface KaraokeLine {
   start: number;
@@ -20,6 +21,7 @@ export interface KaraokeSongData {
   lyrics: KaraokeLine[];
   audio: string;
   coverUrl: string | null;
+  videoUrl: string | null;
 }
 
 const DIFFICULTIES = {
@@ -37,6 +39,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [duration, setDuration] = useState(0);
   const [currentPitch, setCurrentPitch] = useState<number | null>(null);
   const [score, setScore] = useState(0);
+  const [goldenHit, setGoldenHit] = useState(0);
   const [currentLyric, setCurrentLyric] = useState(-1);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,13 +56,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const rafRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitNotesRef = useRef<Set<number>>(new Set());
+  const hitGoldenRef = useRef<Set<number>>(new Set());
 
   const midiMin = Math.min(...song.notes.map((n) => n.midi)) - 2;
   const midiMax = Math.max(...song.notes.map((n) => n.midi)) + 2;
   const totalNotes = song.notes.length;
+  const goldenCount = song.notes.filter((n) => n.golden).length;
   const hitCount = score;
-  const finalScore = totalNotes ? Math.round((hitCount / totalNotes) * 10000) : 0;
-  const percent = totalNotes ? Math.round((hitCount / totalNotes) * 100) : 0;
+  const scorePoints = hitCount + goldenHit;
+  const totalPoints = totalNotes + goldenCount;
+  const finalScore = totalPoints ? Math.round((scorePoints / totalPoints) * 10000) : 0;
+  const percent = totalPoints ? Math.round((scorePoints / totalPoints) * 100) : 0;
   const stars = percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : percent >= 25 ? 2 : 1;
 
   const start = useCallback(async () => {
@@ -84,6 +91,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       analyserRef.current = analyser;
 
       hitNotesRef.current = new Set();
+      hitGoldenRef.current = new Set();
       const audio = audioRef.current;
       if (audio) await audio.play().catch(() => {});
 
@@ -138,6 +146,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         const done = t > note.start + note.duration;
         if (hit) c.fillStyle = "#22c55e";
         else if (done) c.fillStyle = "#ef4444";
+        else if (note.golden) c.fillStyle = "#f59e0b";
         else c.fillStyle = "#3b82f6";
         c.globalAlpha = done ? 0.5 : 1;
         const r = Math.min(8, (y2 - y1) / 2, (x2 - x1) / 2);
@@ -198,6 +207,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           const tol = DIFFICULTIES[difficulty];
           if (diff <= tol.perfect) {
             hitNotesRef.current.add(i);
+            if (note.golden) hitGoldenRef.current.add(i);
             fb = "Perfect!";
           } else if (diff <= tol.good) fb = "Good";
           else fb = "Daneben…";
@@ -214,6 +224,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     setCurrentLyric(line);
     setCurrentTime(t);
     setScore(hitNotesRef.current.size);
+    setGoldenHit(hitGoldenRef.current.size);
 
     drawCanvas(t, pitch);
 
@@ -371,6 +382,16 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           className="relative overflow-hidden rounded-2xl border border-blue-200"
           style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
         >
+          {song.videoUrl && (
+            <video
+              src={song.videoUrl}
+              autoPlay
+              muted
+              loop
+              playsInline
+              className="absolute inset-0 h-full w-full object-cover opacity-40"
+            />
+          )}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
@@ -445,7 +466,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           </p>
           <p className="mt-1 text-lg text-gray-500">{"★".repeat(stars)}{"☆".repeat(5 - stars)}</p>
           <p className="mt-2 text-gray-600">
-            {hitCount} von {totalNotes} Noten getroffen ({percent} %)
+            {hitCount} von {totalNotes} Noten getroffen · {goldenHit} goldene · {percent} %
           </p>
           <button
             onClick={() => {
