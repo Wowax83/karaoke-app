@@ -36,6 +36,7 @@ export default function KaraokePlayer({ song }: { song: Song }) {
 
       const ctx = new AudioContext();
       audioCtxRef.current = ctx;
+      await ctx.resume().catch(() => {});
 
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
@@ -253,7 +254,7 @@ export default function KaraokePlayer({ song }: { song: Song }) {
     const ro = new ResizeObserver(resize);
     if (canvas.parentElement) ro.observe(canvas.parentElement);
     return () => ro.disconnect();
-  }, []);
+  }, [phase]);
 
   useEffect(() => () => stop(), [stop]);
 
