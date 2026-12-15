@@ -177,8 +177,8 @@ export default function KaraokePlayer({ song }: { song: Song }) {
         const done = t > note.start + note.duration;
 
         if (hit) c.fillStyle = "#22c55e";
-        else if (done) c.fillStyle = "#6b7280";
-        else c.fillStyle = "#f97316";
+        else if (done) c.fillStyle = "#ef4444";
+        else c.fillStyle = "#3b82f6";
 
         c.globalAlpha = done ? 0.5 : 1;
         const r = Math.min(8, (y2 - y1) / 2, (x2 - x1) / 2);
@@ -296,56 +296,88 @@ export default function KaraokePlayer({ song }: { song: Song }) {
       )}
 
       {(phase === "running" || phase === "done") && (
-        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-gray-900 text-white">
-          {/* Lyrics */}
-          <div className="px-6 py-6 text-center">
-            <p className="text-2xl font-bold leading-snug drop-shadow sm:text-3xl">
-              {currentLyric >= 0 ? (
-                song.lyrics[currentLyric].text
-              ) : (
-                <span className="text-gray-500">Bereit…</span>
-              )}
-            </p>
-            {/* Feedback popup */}
-            <div className="mt-3 flex items-center justify-center gap-3 text-lg">
-              <span className="text-gray-400">
-                {currentPitch !== null ? `Ton: ${freqToMidi(currentPitch).toFixed(1)}` : "—"}
-              </span>
-              {feedback && (
-                <span
-                  className={`rounded-full px-3 py-1 font-bold ${
-                    feedback === "Perfect!"
-                      ? "bg-green-500 text-white"
-                      : feedback === "Good"
-                      ? "bg-blue-500 text-white"
-                      : "bg-orange-500 text-white"
-                  }`}
-                >
-                  {feedback}
+        <div
+          className="relative overflow-hidden rounded-2xl border border-blue-200"
+          style={{
+            background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)",
+          }}
+        >
+          {/* Notenpapier-Linien */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(0deg, transparent 0px, transparent 39px, rgba(255,255,255,0.25) 39px, rgba(255,255,255,0.25) 40px)",
+            }}
+          />
+
+          <div className="relative">
+            {/* Text-Blase oben */}
+            <div className="flex justify-center px-4 pt-6">
+              <div className="flex min-h-[100px] w-full max-w-md items-center justify-center rounded-[50%] border-4 border-white/70 bg-gradient-to-b from-white via-white to-blue-100 px-10 py-6 text-center shadow-[0_0_35px_rgba(255,255,255,0.55)]">
+                <p className="text-2xl font-bold leading-snug text-gray-900 sm:text-3xl">
+                  {currentLyric >= 0 ? song.lyrics[currentLyric].text : "Bereit…"}
+                </p>
+              </div>
+            </div>
+
+            {/* Highway + Score/Feedback rechts */}
+            <div className="flex items-center gap-2 px-3 py-4 sm:gap-3 sm:px-4">
+              <div className="min-w-0 flex-1">
+                <canvas ref={canvasRef} width={1000} height={220} className="w-full" />
+              </div>
+              <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
+                <div className="w-full rounded-lg border-2 border-red-900 bg-gradient-to-b from-red-500 to-red-700 py-2 text-center shadow-md">
+                  <span className="font-mono text-lg font-bold tracking-wider text-white sm:text-xl">
+                    {String(finalScore).padStart(5, "0")}
+                  </span>
+                </div>
+                <span className="text-xs text-blue-900/70">
+                  Ton:{" "}
+                  {currentPitch !== null ? freqToMidi(currentPitch).toFixed(1) : "—"}
                 </span>
+                {feedback && (
+                  <span
+                    className={`rounded-full px-3 py-1 text-sm font-bold text-white shadow ${
+                      feedback === "Perfect!"
+                        ? "bg-gradient-to-b from-green-400 to-green-600"
+                        : feedback === "Good"
+                        ? "bg-gradient-to-b from-blue-400 to-blue-600"
+                        : "bg-gradient-to-b from-orange-400 to-orange-600"
+                    }`}
+                  >
+                    {feedback}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Lyrics unten (Banner) */}
+            <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-4 py-3 text-center">
+              {currentLyric >= 0 && (
+                <p className="text-lg font-medium text-gray-700">
+                  {song.lyrics[currentLyric].text}
+                </p>
+              )}
+              {currentLyric + 1 < song.lyrics.length && (
+                <p className="text-gray-500">
+                  {song.lyrics[currentLyric + 1].text}
+                </p>
               )}
             </div>
-          </div>
 
-          {/* Pitch highway */}
-          <div className="bg-gray-800 px-2 py-3">
-            <canvas ref={canvasRef} width={1000} height={220} className="w-full" />
-          </div>
-
-          {/* Time bar */}
-          <div className="px-6 pb-4 pt-3">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-700">
-              <div
-                className="h-full rounded-full bg-brand transition-[width] duration-100"
-                style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
-              />
-            </div>
-            <div className="mt-2 flex items-center justify-between text-xs text-gray-400">
-              <span>{formatTime(currentTime)}</span>
-              <span className="font-semibold">
-                Noten: <span className="text-brand-light">{hitCount}</span>/{totalNotes}
+            {/* ZEIT-Balken */}
+            <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
+              <span className="text-sm font-bold text-white">ZEIT</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-700">
+                <div
+                  className="h-full rounded-full bg-white transition-[width] duration-100"
+                  style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
+                />
+              </div>
+              <span className="font-mono text-sm font-bold text-white">
+                {formatTime(currentTime)}
               </span>
-              <span>{formatTime(duration)}</span>
             </div>
           </div>
         </div>
