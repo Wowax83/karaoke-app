@@ -1,0 +1,62 @@
+export const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "";
+export const BACKEND_KEY = process.env.NEXT_PUBLIC_BACKEND_KEY || "";
+
+export interface BackendSong {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  ext: string;
+  audio: string;
+  coverUrl: string | null;
+}
+
+function toFullUrl(s: {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  ext: string;
+  audio: string;
+  coverUrl: string | null;
+}): BackendSong {
+  return {
+    ...s,
+    audio: `${BACKEND_URL}${s.audio}?token=${encodeURIComponent(BACKEND_KEY)}`,
+    coverUrl: s.coverUrl
+      ? `${BACKEND_URL}${s.coverUrl}?token=${encodeURIComponent(BACKEND_KEY)}`
+      : null,
+  };
+}
+
+export async function fetchSongs(q?: string): Promise<BackendSong[]> {
+  if (!BACKEND_URL) return [];
+  try {
+    const url = new URL(`${BACKEND_URL}/api/songs`);
+    if (q) url.searchParams.set("q", q);
+    const res = await fetch(url.toString(), {
+      headers: { "X-Api-Key": BACKEND_KEY },
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const songs = await res.json();
+    return songs.map(toFullUrl);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchSong(id: string): Promise<BackendSong | null> {
+  if (!BACKEND_URL) return null;
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/songs/${id}`, {
+      headers: { "X-Api-Key": BACKEND_KEY },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const s = await res.json();
+    return toFullUrl(s);
+  } catch {
+    return null;
+  }
+}

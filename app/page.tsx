@@ -1,6 +1,31 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { SONGS, songDuration } from "@/lib/songs";
+import { fetchSongs, type BackendSong } from "@/lib/backend";
 
 export default function Home() {
+  const [query, setQuery] = useState("");
+  const [songs, setSongs] = useState<BackendSong[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const t = setTimeout(() => {
+      fetchSongs(query || undefined).then((s) => {
+        if (!cancelled) {
+          setSongs(s);
+          setLoading(false);
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query]);
+
   return (
     <div>
       {/* Hero */}
@@ -9,12 +34,12 @@ export default function Home() {
           Karaoke im Browser
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-lg text-gray-500">
-          Singe mit Tonhöhen-Erkennung, triff die Noten und sammle Punkte — ganz
-          ohne Download, direkt im Browser.
+          Singe deine eigene Musik mit, reduziere die Stimme und sammle bei den
+          Übungs-Songs Punkte — ganz ohne Download, direkt im Browser.
         </p>
         <div className="mt-8 flex items-center justify-center gap-3">
           <a
-            href="#songs"
+            href="#music"
             className="rounded-full bg-brand px-6 py-3 font-semibold text-white shadow-sm transition hover:bg-brand-dark"
           >
             Jetzt singen
@@ -28,9 +53,59 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Song list */}
-      <section id="songs" className="mx-auto max-w-5xl px-4 pb-16">
-        <h2 className="mb-6 text-xl font-semibold text-gray-800">Songs</h2>
+      {/* Deine Musik (vom Server) */}
+      <section id="music" className="mx-auto max-w-5xl px-4 pb-10">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-xl font-semibold text-gray-800">Deine Musik</h2>
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Suchen (Titel, Künstler, Album)…"
+            className="w-full rounded-full border border-gray-200 px-4 py-2 text-sm focus:border-brand focus:outline-none sm:w-80"
+          />
+        </div>
+
+        {loading ? (
+          <p className="py-8 text-center text-gray-400">Lädt Songs…</p>
+        ) : songs.length === 0 ? (
+          <p className="py-8 text-center text-gray-400">
+            Keine Songs gefunden{query ? ` für „${query}"` : ""}.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {songs.slice(0, 90).map((s) => (
+              <a
+                key={s.id}
+                href={`/song/${s.id}`}
+                className="group flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                {s.coverUrl ? (
+                  <img
+                    src={s.coverUrl}
+                    alt={s.title}
+                    className="h-12 w-12 shrink-0 rounded-md object-cover"
+                  />
+                ) : (
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+                    ♪
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-gray-800">{s.title}</p>
+                  <p className="truncate text-sm text-gray-500">{s.artist}</p>
+                </div>
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Übungs-Songs (Demo mit Noten + Scoring) */}
+      <section className="mx-auto max-w-5xl px-4 pb-16">
+        <h2 className="mb-4 text-xl font-semibold text-gray-800">
+          Übungs-Songs (mit Punktewertung)
+        </h2>
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {SONGS.map((song) => (
             <a
@@ -70,16 +145,16 @@ export default function Home() {
           <div className="grid gap-6 sm:grid-cols-3">
             {[
               {
-                t: "Mikrofon & Tonhöhe",
-                d: "Die App hört deinen Gesang und erkennt die Tonhöhe in Echtzeit.",
+                t: "Stimme reduzieren",
+                d: "Entferne per Filter den Gesang aus deinen Songs und sing selbst mit.",
               },
               {
-                t: "Noten treffen",
-                d: "Die Zielnoten werden als Balken angezeigt — triff sie, um zu punkten.",
+                t: "Eigene Musik",
+                d: "Spiele deine Songs vom Server ab, mit Album-Cover als Hintergrund.",
               },
               {
                 t: "Punktewertung",
-                d: "Je genauer du singst, desto höher deine Punktzahl am Ende.",
+                d: "Bei den Übungs-Songs erkennt die App deine Tonhöhe und zählt Punkte.",
               },
             ].map((f) => (
               <div key={f.t} className="rounded-2xl border border-gray-100 bg-white p-5">

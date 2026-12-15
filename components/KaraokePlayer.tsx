@@ -146,8 +146,10 @@ export default function KaraokePlayer({ song }: { song: Song }) {
       const c = canvas.getContext("2d");
       if (!c) return;
 
-      const W = canvas.width;
-      const H = canvas.height;
+      const dpr = window.devicePixelRatio || 1;
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = canvas.width / dpr;
+      const H = canvas.height / dpr;
       const padL = 44;
       const padR = 12;
       const padT = 10;
@@ -233,6 +235,26 @@ export default function KaraokePlayer({ song }: { song: Song }) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [phase, tick]);
 
+  // Canvas responsiv auf Container-Breite skalieren (Handy + Desktop)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const resize = () => {
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const w = parent.clientWidth;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(220 * dpr);
+      canvas.style.width = "100%";
+      canvas.style.height = "220px";
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    if (canvas.parentElement) ro.observe(canvas.parentElement);
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => () => stop(), [stop]);
 
   const totalNotes = song.notes.length;
@@ -277,7 +299,7 @@ export default function KaraokePlayer({ song }: { song: Song }) {
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-gray-900 text-white">
           {/* Lyrics */}
           <div className="px-6 py-6 text-center">
-            <p className="text-3xl font-bold leading-snug drop-shadow">
+            <p className="text-2xl font-bold leading-snug drop-shadow sm:text-3xl">
               {currentLyric >= 0 ? (
                 song.lyrics[currentLyric].text
               ) : (
