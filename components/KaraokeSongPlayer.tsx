@@ -219,9 +219,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const w = parent.clientWidth;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(220 * dpr);
+      canvas.height = Math.floor(380 * dpr);
       canvas.style.width = "100%";
-      canvas.style.height = "220px";
+      canvas.style.height = "380px";
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -300,17 +300,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             }}
           />
           <div className="relative">
-            <div className="flex justify-center px-4 pt-6">
-              <div className="flex min-h-[100px] w-full max-w-md items-center justify-center rounded-[50%] border-4 border-white/70 bg-gradient-to-b from-white via-white to-blue-100 px-10 py-6 text-center shadow-[0_0_35px_rgba(255,255,255,0.55)]">
-                <p className="text-2xl font-bold leading-snug text-gray-900 sm:text-3xl">
-                  {currentLyric >= 0 ? song.lyrics[currentLyric].text : "Bereit…"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 px-3 py-4 sm:gap-3 sm:px-4">
+            <div className="flex items-center gap-2 px-3 pb-4 pt-6 sm:gap-3 sm:px-4">
               <div className="min-w-0 flex-1">
-                <canvas ref={canvasRef} width={1000} height={220} className="w-full" />
+                <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
               <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
                 <div className="w-full rounded-lg border-2 border-red-900 bg-gradient-to-b from-red-500 to-red-700 py-2 text-center shadow-md">
@@ -339,12 +331,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
             <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-4 py-3 text-center">
               {currentLyric >= 0 && (
-                <p className="text-lg font-medium text-gray-700">
+                <p className="text-3xl font-bold leading-tight text-gray-900 sm:text-4xl">
                   {song.lyrics[currentLyric].text}
                 </p>
               )}
               {currentLyric + 1 < song.lyrics.length && (
-                <p className="text-gray-500">{song.lyrics[currentLyric + 1].text}</p>
+                <p className="mt-1 text-base text-gray-400 sm:text-lg">
+                  {song.lyrics[currentLyric + 1].text}
+                </p>
               )}
             </div>
 
