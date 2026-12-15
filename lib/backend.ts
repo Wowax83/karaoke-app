@@ -20,10 +20,17 @@ export interface BackendSong {
   audio: string;
   coverUrl: string | null;
   videoUrl: string | null;
+  instrumental: boolean;
+  instrumentalUrl: string | null;
 }
 
 function toFullUrl<
-  T extends { audio: string; coverUrl: string | null; videoUrl: string | null }
+  T extends {
+    audio: string;
+    coverUrl: string | null;
+    videoUrl: string | null;
+    instrumentalUrl: string | null;
+  }
 >(s: T): T {
   const tok = encodeURIComponent(BACKEND_KEY);
   return {
@@ -31,6 +38,9 @@ function toFullUrl<
     audio: `${BACKEND_URL}${s.audio}?token=${tok}`,
     coverUrl: s.coverUrl ? `${BACKEND_URL}${s.coverUrl}?token=${tok}` : null,
     videoUrl: s.videoUrl ? `${BACKEND_URL}${s.videoUrl}?token=${tok}` : null,
+    instrumentalUrl: s.instrumentalUrl
+      ? `${BACKEND_URL}${s.instrumentalUrl}?token=${tok}`
+      : null,
   };
 }
 

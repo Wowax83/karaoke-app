@@ -35,6 +35,7 @@ export default function KaraokeSongLoader({ id }: { id: string }) {
         audio: s.audio,
         coverUrl: s.coverUrl,
         videoUrl: s.videoUrl,
+        instrumentalUrl: s.instrumentalUrl,
       });
     })();
   }, [id]);

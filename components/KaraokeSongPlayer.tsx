@@ -22,6 +22,7 @@ export interface KaraokeSongData {
   audio: string;
   coverUrl: string | null;
   videoUrl: string | null;
+  instrumentalUrl: string | null;
 }
 
 const DIFFICULTIES = {
@@ -47,6 +48,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [monitor, setMonitor] = useState(true);
   const [monitorVolume, setMonitorVolume] = useState(0.5);
+  const [instrumental, setInstrumental] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -307,7 +309,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
       <audio
         ref={audioRef}
-        src={song.audio}
+        src={instrumental && song.instrumentalUrl ? song.instrumentalUrl : song.audio}
         preload="auto"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onEnded={() => setPhase("done")}
@@ -338,6 +340,34 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               ))}
             </div>
           </div>
+
+          {song.instrumentalUrl && (
+            <div className="mb-5 flex flex-col items-center gap-2">
+              <span className="text-sm font-semibold text-gray-500">Begleitung</span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setInstrumental(false)}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                    !instrumental
+                      ? "bg-brand text-white shadow"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  🎤 Mit Stimme
+                </button>
+                <button
+                  onClick={() => setInstrumental(true)}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                    instrumental
+                      ? "bg-brand text-white shadow"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  🎵 Instrumental
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mb-5 flex flex-col items-center gap-2">
             <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
