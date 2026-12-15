@@ -54,9 +54,28 @@ export async function fetchSong(id: string): Promise<BackendSong | null> {
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const s = await res.json();
+    const s: BackendSong = await res.json();
     return toFullUrl(s);
   } catch {
     return null;
+  }
+}
+
+export interface LyricsResult {
+  lyrics: string | null;
+  synced: boolean;
+}
+
+export async function fetchLyrics(id: string): Promise<LyricsResult> {
+  if (!BACKEND_URL) return { lyrics: null, synced: false };
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/lyrics/${id}`, {
+      headers: { "X-Api-Key": BACKEND_KEY },
+      cache: "no-store",
+    });
+    if (!res.ok) return { lyrics: null, synced: false };
+    return await res.json();
+  } catch {
+    return { lyrics: null, synced: false };
   }
 }

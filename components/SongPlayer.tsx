@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchLyrics } from "@/lib/backend";
+import { parseLrc, activeLineIndex, type LrcLine } from "@/lib/lrc";
 
 interface SongData {
   id: string;
@@ -23,6 +25,7 @@ export default function SongPlayer({ song }: { song: SongData }) {
   const [volume, setVolume] = useState(1);
   const [vocalReduction, setVocalReduction] = useState(0); // 0–100
   const [error, setError] = useState<string | null>(null);
+  const [lyrics, setLyrics] = useState<LrcLine[]>([]);
 
   // Audio-Graph einmalig aufbauen: MediaElementSource -> Stereo/Karaoke-Mix
   const setupAudioGraph = useCallback(() => {
@@ -107,6 +110,15 @@ export default function SongPlayer({ song }: { song: SongData }) {
     if (audio && duration > 0) audio.currentTime = t;
   };
 
+  // Synchronisierte Lyrics laden
+  useEffect(() => {
+    fetchLyrics(song.id).then((r) => {
+      if (r.lyrics) setLyrics(parseLrc(r.lyrics));
+    });
+  }, [song.id]);
+
+  const currentLine = activeLineIndex(lyrics, currentTime);
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
       <div className="mb-6 flex items-center justify-between">
@@ -120,6 +132,22 @@ export default function SongPlayer({ song }: { song: SongData }) {
           ← Zurück
         </a>
       </div>
+
+      {/* Synchronisierte Lyrics */}
+      {lyrics.length > 0 && (
+        <div className="mb-6 rounded-2xl bg-gray-900 p-5 text-center text-white sm:p-6">
+          {currentLine >= 0 && (
+            <p className="text-2xl font-bold leading-snug drop-shadow sm:text-3xl">
+              {lyrics[currentLine].text}
+            </p>
+          )}
+          {currentLine + 1 < lyrics.length && (
+            <p className="mt-2 text-lg text-gray-400">
+              {lyrics[currentLine + 1].text}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Player mit Wallpaper (Cover als Hintergrund) */}
       <div
