@@ -22,6 +22,13 @@ export interface KaraokeSongData {
   coverUrl: string | null;
 }
 
+const DIFFICULTIES = {
+  easy: { perfect: 0.8, good: 1.5, label: "Leicht" },
+  medium: { perfect: 0.5, good: 1.0, label: "Mittel" },
+  hard: { perfect: 0.25, good: 0.5, label: "Schwer" },
+} as const;
+type Difficulty = keyof typeof DIFFICULTIES;
+
 // Echter Karaoke-Player: spielt die echte Audio ab, erkennt die gesungene
 // Tonhöhe und scored gegen die extrahierten Noten (UltraStar-Look).
 export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
@@ -34,6 +41,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState(1);
+  const [difficulty, setDifficulty] = useState<Difficulty>("medium");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -177,10 +185,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         const note = song.notes[i];
         if (t >= note.start && t <= note.start + note.duration) {
           const diff = Math.abs(m - note.midi);
-          if (diff <= 0.3) {
+          const tol = DIFFICULTIES[difficulty];
+          if (diff <= tol.perfect) {
             hitNotesRef.current.add(i);
             fb = "Perfect!";
-          } else if (diff <= 0.7) fb = "Good";
+          } else if (diff <= tol.good) fb = "Good";
           else fb = "Daneben…";
           break;
         }
@@ -203,7 +212,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
-  }, [song, duration, drawCanvas]);
+  }, [song, duration, drawCanvas, difficulty]);
 
   useEffect(() => {
     if (phase === "running") rafRef.current = requestAnimationFrame(tick);
@@ -273,11 +282,31 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       />
 
       {phase === "idle" && (
-        <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-gray-100 text-center">
+        <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-gray-100 p-6 text-center">
           {error && <p className="mb-3 text-red-500">{error}</p>}
           <p className="mb-4 text-gray-600">
             Erlaube den Mikrofon-Zugriff und singe die Noten. Die App erkennt deine Tonhöhe und zählt Punkte.
           </p>
+
+          <div className="mb-5 flex flex-col items-center gap-2">
+            <span className="text-sm font-semibold text-gray-500">Schwierigkeit</span>
+            <div className="flex gap-2">
+              {(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setDifficulty(d)}
+                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                    difficulty === d
+                      ? "bg-brand text-white shadow"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {DIFFICULTIES[d].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <button
             onClick={start}
             className="rounded-full bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark"
