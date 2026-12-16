@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { detectPitch, freqToMidi, midiToNoteName } from "@/lib/pitch";
 
@@ -204,6 +204,22 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const phraseBonusRef = useRef(0);
   const phraseIdxRef = useRef(0);
   const phrases = useMemo(() => buildPhrases(song), [song]);
+  // Noten je Lyrics-Zeile — für das Silben-Highlight im Liedtext.
+  const lineNotes = useMemo(() => {
+    const starts = song.lyrics.map((l) => l.start);
+    const out: number[][] = song.lyrics.map(() => []);
+    for (let i = 0; i < song.notes.length; i++) {
+      const n = song.notes[i];
+      let k = -1;
+      for (let li = 0; li < starts.length; li++) {
+        if (starts[li] <= n.start) k = li;
+        else break;
+      }
+      if (k >= 0) out[k].push(i);
+    }
+    return out;
+  }, [song]);
+  const [syllScores, setSyllScores] = useState<number[]>([]);
   const noteIdxRef = useRef(0);
   const lastTimeRef = useRef(0);
   const lastDetectRef = useRef(0);
@@ -746,6 +762,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setFeedback(fb);
       setFeedbackTone(tone);
       setCurrentLyric(line);
+      setSyllScores(
+        line >= 0 && lineNotes[line] ? lineNotes[line].map((ni) => noteScoreRef.current[ni] ?? 0) : []
+      );
       setHitCount(hitCountRef.current);
       setGoldenHit(goldenHitRef.current);
       setScorePoints(pointsRef.current);
@@ -758,7 +777,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
-  }, [song, duration, drawCanvas, difficulty, finish, octaveTolerant, settlePhrases]);
+  }, [song, duration, drawCanvas, difficulty, finish, octaveTolerant, settlePhrases, lineNotes]);
 
   useEffect(() => {
     if (phase === "running") rafRef.current = requestAnimationFrame(tick);
@@ -1105,11 +1124,51 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             </div>
 
             <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-4 py-3 text-center">
-              {currentLyric >= 0 && (
-                <p className="text-3xl font-bold leading-tight text-gray-900 sm:text-4xl">
-                  {song.lyrics[currentLyric].text}
-                </p>
-              )}
+              {currentLyric >= 0 &&
+                (() => {
+                  const idxs = lineNotes[currentLyric] ?? [];
+                  const usable =
+                    idxs.length > 0 && idxs.every((i) => (song.notes[i].text ?? "").trim().length > 0);
+                  // Ohne Silben-Noten: ganzen Zeilentext zeigen (wie bisher).
+                  if (!usable) {
+                    return (
+                      <p className="text-3xl font-bold leading-tight text-gray-900 sm:text-4xl">
+                        {song.lyrics[currentLyric].text}
+                      </p>
+                    );
+                  }
+                  // Silben-Highlight: grün = getroffen, aktiv = füllt sich von links,
+                  // grau = verpasst, dunkel = noch nicht dran.
+                  return (
+                    <p className="text-3xl font-bold leading-tight sm:text-4xl">
+                      {idxs.map((i, k) => {
+                        const n = song.notes[i];
+                        const s = Math.max(0, Math.min(1, syllScores[k] ?? 0));
+                        const started = currentTime >= n.start - 0.05;
+                        const ended = currentTime > n.start + n.duration;
+                        let style: CSSProperties = { color: "#1f2937" };
+                        if (s >= 1 || (ended && s >= HIT_THRESHOLD)) {
+                          style = { color: "#16a34a" };
+                        } else if (ended) {
+                          style = { color: "#9ca3af" };
+                        } else if (started) {
+                          const pct = Math.round(s * 100);
+                          style = {
+                            color: "transparent",
+                            backgroundImage: `linear-gradient(90deg, #16a34a ${pct}%, #1f2937 ${pct}%)`,
+                            WebkitBackgroundClip: "text",
+                            backgroundClip: "text",
+                          };
+                        }
+                        return (
+                          <span key={i} style={style}>
+                            {n.text}
+                          </span>
+                        );
+                      })}
+                    </p>
+                  );
+                })()}
               {currentLyric + 1 < song.lyrics.length && (
                 <p className="mt-1 text-base text-gray-400 sm:text-lg">
                   {song.lyrics[currentLyric + 1].text}

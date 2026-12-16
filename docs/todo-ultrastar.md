@@ -24,7 +24,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [x] **Notenlinien/Tonleiter** + Taktstriche (Beat-/Measure-Linien) im Highway
 - [ ] **Spielerkennzeichnung** (P1/Name in Spielerfarbe, eigenes Score-Feld mit Rahmenfarbe, z. B. blau/rot)
 - [x] **Popup-Animation** neben dem Score („Perfekt!" skaliert ein) statt statischem Pill
-- [ ] **Silben-Highlight** in der aktiven Textzeile: aktuelles Wort/Silbe progressiv mitlaufend einfärben
+- [x] **Silben-Highlight** in der aktiven Textzeile: getroffene Silben grün, aktuelle füllt sich von links, verpasste grau
 - [x] **Zeilenmarker in der ZEIT-Leiste** (Ticks pro Phrase) + „Gesamt"-Zeit
 - [x] **Hintergrundbild (Backdrop/Cover)** wenn kein Video, Video **synchron** zu `audio.currentTime` (Drift-Korrektur, pausiert mit)
 - [ ] **Funken-/Glow-Effekte** bei Perfekt-Serien und goldenen Noten
