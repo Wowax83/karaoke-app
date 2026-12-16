@@ -1,10 +1,20 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "UltraSing — Karaoke im Browser",
   description:
     "Singe deine Songs mit Tonhöhen-Erkennung, Noten-Anzeige und Punktewertung — direkt im Browser.",
+};
+
+// Mobil: kein Doppeltipp-Zoom, randlose Darstellung auf Notch-Geräten.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
 };
 
 function MicLogo({ className }: { className?: string }) {

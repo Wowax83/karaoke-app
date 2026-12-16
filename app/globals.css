@@ -33,3 +33,25 @@ body {
     opacity: 1;
   }
 }
+
+/* Kein Gummiband-Scrollen (Pull-to-Refresh) während man singt */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Größere Trefferfläche für Schieberegler auf Touch-Geräten */
+@media (pointer: coarse) {
+  input[type="range"] {
+    min-height: 28px;
+  }
+}
+
+/* Vollbild-Player: dunkler Rand statt weißem Rahmen */
+:fullscreen {
+  background: #0f172a;
+}

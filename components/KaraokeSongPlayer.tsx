@@ -231,6 +231,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const monitorGainRef = useRef<GainNode | null>(null);
   const rafRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playerRef = useRef<HTMLDivElement | null>(null);
   // Analyse-Puffer einmal allokieren (nicht jeden Frame new Float32Array).
   const bufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
   // Scoring-Zustand: pro Note angesammelter Punkte-Anteil (0..1).
@@ -599,6 +600,38 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     setCurrentLyric(-1);
   }, [stop]);
 
+  // Vollbild für den Player-Bereich (Desktop F, mobil Button in der ZEIT-Leiste).
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      } else {
+        void playerRef.current?.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      /* Vollbild nicht verfügbar (z. B. iOS Safari) */
+    }
+  }, []);
+
+  // Tastatur: Leertaste = Pause/Weiter, F = Vollbild, Esc = abbrechen.
+  useEffect(() => {
+    if (phase !== "running") return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (countdown === 0) togglePause();
+      } else if (e.key === "Escape") {
+        abort();
+      } else if (e.key === "f" || e.key === "F") {
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, countdown, togglePause, abort, toggleFullscreen]);
+
   const drawCanvas = useCallback(
     (t: number, pitch: number | null, tEval: number) => {
       const canvas = canvasRef.current;
@@ -617,7 +650,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
       const nowX = padL + plotW * 0.2;
-      const pxPerSec = plotW / 8; // 8 Sekunden Vorausschau
+      // Vorausschau: breite Screens zeigen mehr Sekunden, das Handy enger,
+      // damit die Noten groß bleiben.
+      const lookahead = W > 900 ? 10 : W > 640 ? 9 : 7;
+      const pxPerSec = plotW / lookahead;
       const y = (midi: number) => padT + ((midiMax - midi) / (midiMax - midiMin)) * plotH;
 
       c.clearRect(0, 0, W, H);
@@ -632,7 +668,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         c.lineTo(W - padR, gy);
         c.stroke();
       }
-      for (let s = Math.floor(t - 1); s <= Math.ceil(t + 8); s++) {
+      for (let s = Math.floor(t - 1); s <= Math.ceil(t + lookahead); s++) {
         const gx = Math.round(nowX + (s - t) * pxPerSec) + 0.5;
         if (gx < padL || gx > W - padR) continue;
         c.strokeStyle = s % 4 === 0 ? "rgba(30,41,59,0.16)" : "rgba(30,41,59,0.06)";
@@ -870,8 +906,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       if (!parent) return;
       const w = parent.clientWidth;
       const dpr = window.devicePixelRatio || 1;
-      // Auf schmalen Screens flacherer Highway, sonst 570 px.
-      const h = w < 640 ? 320 : 570;
+      // Flacher auf dem Handy, mittlere Höhe auf Tablets, hoch auf dem Desktop.
+      const h = w < 640 ? 300 : w < 900 ? 460 : 620;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = "100%";
@@ -954,7 +990,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-6xl px-3 pb-6 sm:px-4">
       <div className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{song.title}</h1>
@@ -1009,7 +1045,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 <button
                   key={d}
                   onClick={() => chooseDifficulty(d)}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
                     difficulty === d
                       ? "bg-brand text-white shadow"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -1027,7 +1063,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               <div className="flex gap-2">
                 <button
                   onClick={() => setInstrumental(false)}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
                     !instrumental
                       ? "bg-brand text-white shadow"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -1037,7 +1073,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 </button>
                 <button
                   onClick={() => setInstrumental(true)}
-                  className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  className={`rounded-full px-5 py-2.5 text-sm font-semibold transition ${
                     instrumental
                       ? "bg-brand text-white shadow"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -1090,7 +1126,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               step={10}
               value={offsetMs}
               onChange={(e) => changeOffset(Number(e.target.value))}
-              className="w-64 accent-brand"
+              className="w-full max-w-xs accent-brand"
             />
             <span className="max-w-sm text-xs text-gray-400">
               Wie viel später dein Mikrofon ankommt als die Musik (z. B. 60 ms bei
@@ -1124,7 +1160,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
           <button
             onClick={start}
-            className="rounded-full bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark"
+            className="w-full max-w-xs rounded-full bg-brand px-6 py-3.5 font-semibold text-white transition hover:bg-brand-dark"
           >
             🎤 Mikrofon freigeben &amp; starten
           </button>
@@ -1133,7 +1169,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
       {(phase === "running" || phase === "done") && (
         <div
-          className="relative overflow-hidden rounded-2xl border border-blue-200"
+          ref={playerRef}
+          className="relative touch-manipulation select-none overflow-hidden rounded-2xl border border-blue-200"
           style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
         >
           {song.videoUrl ? (
@@ -1170,7 +1207,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             </div>
           )}
           <div className="relative">
-            <div className="flex items-center gap-2 px-3 pb-4 pt-6 sm:gap-3 sm:px-4">
+            <div className="flex items-center gap-2 px-2 pb-3 pt-4 sm:gap-3 sm:px-4 sm:pb-4 sm:pt-6">
               <div className="min-w-0 flex-1">
                 <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
@@ -1210,7 +1247,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               </div>
             </div>
 
-            <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-4 py-3 text-center">
+            <div className="bg-gradient-to-b from-blue-100 to-gray-200 px-3 py-2 text-center sm:px-4 sm:py-3">
               {currentLyric >= 0 &&
                 (() => {
                   const idxs = lineNotes[currentLyric] ?? [];
@@ -1219,7 +1256,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   // Ohne Silben-Noten: ganzen Zeilentext zeigen (wie bisher).
                   if (!usable) {
                     return (
-                      <p className="text-3xl font-bold leading-tight text-gray-900 sm:text-4xl">
+                      <p className="text-2xl font-bold leading-tight text-gray-900 sm:text-4xl">
                         {song.lyrics[currentLyric].text}
                       </p>
                     );
@@ -1227,7 +1264,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   // Silben-Highlight: grün = getroffen, aktiv = füllt sich von links,
                   // grau = verpasst, dunkel = noch nicht dran.
                   return (
-                    <p className="text-3xl font-bold leading-tight sm:text-4xl">
+                    <p className="text-2xl font-bold leading-tight sm:text-4xl">
                       {idxs.map((i, k) => {
                         const n = song.notes[i];
                         const s = Math.max(0, Math.min(1, syllScores[k] ?? 0));
@@ -1263,7 +1300,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               )}
             </div>
 
-            <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
+            <div className="flex items-center gap-2 bg-gray-900 px-3 py-2 sm:gap-3 sm:px-4">
               <span className="text-sm font-bold text-white">ZEIT</span>
               <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-gray-700">
                 <div
@@ -1288,15 +1325,22 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 <>
                   <button
                     onClick={togglePause}
-                    title={paused ? "Weiter singen" : "Pause"}
-                    className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white transition hover:bg-white/25"
+                    title={paused ? "Weiter singen (Leertaste)" : "Pause (Leertaste)"}
+                    className="min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25"
                   >
                     {paused ? "▶ Weiter" : "⏸ Pause"}
                   </button>
                   <button
+                    onClick={toggleFullscreen}
+                    title="Vollbild (F)"
+                    className="hidden min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25 sm:inline-block"
+                  >
+                    ⛶
+                  </button>
+                  <button
                     onClick={abort}
-                    title="Song abbrechen"
-                    className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white transition hover:bg-red-500"
+                    title="Song abbrechen (Esc)"
+                    className="min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-500"
                   >
                     ⏹
                   </button>
