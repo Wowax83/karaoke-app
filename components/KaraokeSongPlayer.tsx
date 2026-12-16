@@ -531,6 +531,26 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
       c.clearRect(0, 0, W, H);
 
+      // Tonleiter-Linien (jede Halbtonstufe, C betont) und Taktstriche (Sekunden, 4er betont)
+      c.lineWidth = 1;
+      for (let m = Math.ceil(midiMin); m <= Math.floor(midiMax); m++) {
+        const gy = Math.round(y(m)) + 0.5;
+        c.strokeStyle = m % 12 === 0 ? "rgba(30,41,59,0.18)" : "rgba(30,41,59,0.07)";
+        c.beginPath();
+        c.moveTo(padL, gy);
+        c.lineTo(W - padR, gy);
+        c.stroke();
+      }
+      for (let s = Math.floor(t - 1); s <= Math.ceil(t + 8); s++) {
+        const gx = Math.round(nowX + (s - t) * pxPerSec) + 0.5;
+        if (gx < padL || gx > W - padR) continue;
+        c.strokeStyle = s % 4 === 0 ? "rgba(30,41,59,0.16)" : "rgba(30,41,59,0.06)";
+        c.beginPath();
+        c.moveTo(gx, padT);
+        c.lineTo(gx, padT + plotH);
+        c.stroke();
+      }
+
       song.notes.forEach((note, i) => {
         const x1 = nowX + (note.start - t) * pxPerSec;
         const x2 = nowX + (note.start + note.duration - t) * pxPerSec;
@@ -554,6 +574,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         c.arcTo(x1, y1, x2, y1, rr);
         c.closePath();
         c.fill();
+        // Fortschritt: Balken füllt sich von links, während man singt.
+        const frac = noteScoreRef.current[i] ?? 0;
+        if (frac > 0 && frac < 1 && tEval >= note.start) {
+          const wFill = Math.max(0, Math.min(x2 - x1 - 2, (x2 - x1) * frac));
+          c.fillStyle = "#86efac";
+          c.globalAlpha = 0.85;
+          c.fillRect(x1 + 1, y1 + 2, wFill, Math.max(0, y2 - y1 - 4));
+        }
         c.globalAlpha = 1;
         // Silben-Text + springender Punkt über der aktuellen Silbe (nur mittel + leicht)
         if (difficulty !== "hard" && note.text) {
@@ -1021,7 +1049,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 </span>
                 {feedback && (
                   <span
-                    className={`rounded-full px-3 py-1 text-sm font-bold text-white shadow ${
+                    key={feedback}
+                    className={`animate-[feedback-pop_180ms_ease-out] rounded-full px-3 py-1 text-sm font-bold text-white shadow ${
                       feedbackTone === "perfect"
                         ? "bg-gradient-to-b from-green-400 to-green-600"
                         : feedbackTone === "good"
@@ -1052,11 +1081,21 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
             <div className="flex items-center gap-3 bg-gray-900 px-4 py-2">
               <span className="text-sm font-bold text-white">ZEIT</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-700">
+              <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-gray-700">
                 <div
-                  className="h-full rounded-full bg-white transition-[width] duration-100"
+                  className="absolute inset-y-0 left-0 rounded-full bg-white transition-[width] duration-100"
                   style={{ width: `${Math.min(100, (currentTime / duration) * 100)}%` }}
                 />
+                {duration > 0 &&
+                  song.lyrics.map((l, i) => (
+                    <span
+                      key={i}
+                      className="absolute top-0 h-full w-px bg-amber-300/70"
+                      style={{
+                        left: `${Math.min(100, (l.start / duration) * 100)}%`,
+                      }}
+                    />
+                  ))}
               </div>
               <span className="font-mono text-sm font-bold text-white">
                 {formatTime(currentTime)}
