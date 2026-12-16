@@ -133,6 +133,39 @@ function bestKey(songId: string, d: Difficulty): string {
   return `karaoke.best.${songId}.${d}`;
 }
 
+interface Highscore {
+  name: string;
+  score: number;
+  date: string;
+}
+
+function hsKey(songId: string, d: Difficulty): string {
+  return `karaoke.hs.${songId}.${d}`;
+}
+
+function readHighscores(songId: string, d: Difficulty): Highscore[] {
+  try {
+    const raw = readStorage(hsKey(songId, d));
+    if (!raw) return [];
+    const arr: unknown = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(
+        (e): e is Highscore =>
+          !!e && typeof (e as Highscore).name === "string" && typeof (e as Highscore).score === "number"
+      )
+      .map((e) => ({
+        name: e.name.slice(0, 24),
+        score: Math.round(e.score),
+        date: typeof e.date === "string" ? e.date : "",
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
 function readBest(songId: string, d: Difficulty): number {
   const raw = readStorage(bestKey(songId, d));
   const v = raw != null ? Number(raw) : 0;
@@ -169,6 +202,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
   });
   const [best, setBest] = useState<number>(() => readBest(song.id, "medium"));
+  const [highscores, setHighscores] = useState<Highscore[]>(() => readHighscores(song.id, "medium"));
+  const [nameInput, setNameInput] = useState("");
+  const [canSubmit, setCanSubmit] = useState(false);
   const [newBest, setNewBest] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -339,6 +375,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       }
       setRecordingUrl(null);
       setBreakdown({ notes: 0, phrase: 0, golden: 0, rank: "" });
+      setCanSubmit(false);
+      setNameInput("");
       if (videoRef.current) {
         try {
           videoRef.current.currentTime = 0;
@@ -502,8 +540,28 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setBest(score);
       setNewBest(true);
     }
+    // Aktuellen Punktestand auch in den State ziehen, damit Anzeige und
+    // Bestenliste denselben Wert sehen.
+    setScorePoints(pointsRef.current);
+    const hs = readHighscores(song.id, difficulty);
+    setHighscores(hs);
+    setCanSubmit(score > 0 && (hs.length < 10 || score > hs[hs.length - 1].score));
     setPhase((p) => (p === "running" ? "done" : p));
   }, [stop, song, difficulty, settlePhrases]);
+
+  // Ergebnis in die Top-10-Liste eintragen (Name aus dem Eingabefeld).
+  const submitHighscore = useCallback(() => {
+    const name = nameInput.trim().slice(0, 24) || "Gast";
+    const total = (song.notes.length + song.notes.filter((n) => n.golden).length) * (1 + PHRASE_BONUS_RATE);
+    const score = total ? Math.round((pointsRef.current / total) * 10000) : 0;
+    const next = [...readHighscores(song.id, difficulty), { name, score, date: new Date().toISOString() }]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10);
+    writeStorage(hsKey(song.id, difficulty), JSON.stringify(next));
+    setHighscores(next);
+    setCanSubmit(false);
+    setNameInput("");
+  }, [nameInput, song, difficulty]);
 
   // Pause/Weiter: hält nur die Wiedergabe an — die Uhr steht, dadurch werden
   // keine Treffer-Zeiten akkumuliert.
@@ -854,6 +912,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const chooseDifficulty = (d: Difficulty) => {
     setDifficulty(d);
     setBest(readBest(song.id, d));
+    setHighscores(readHighscores(song.id, d));
   };
 
   if (!hasNotes) {
@@ -1254,6 +1313,46 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               <dd className="text-right font-mono font-bold text-brand">{finalScore}</dd>
             </div>
           </dl>
+          {canSubmit && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <input
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                maxLength={24}
+                placeholder="Dein Name für die Bestenliste"
+                className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              />
+              <button
+                onClick={submitHighscore}
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-dark"
+              >
+                Eintragen
+              </button>
+            </div>
+          )}
+          {highscores.length > 0 && (
+            <div className="mx-auto mt-5 max-w-sm text-left">
+              <h3 className="mb-2 text-center text-sm font-bold text-gray-700">
+                🏆 Top 10 ({DIFFICULTIES[difficulty].label})
+              </h3>
+              <ol className="space-y-0.5 text-sm">
+                {highscores.map((h, i) => (
+                  <li
+                    key={`${h.name}-${h.score}-${i}`}
+                    className="flex items-center justify-between rounded px-2 py-0.5 odd:bg-gray-50"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="mr-2 inline-block w-5 text-gray-400">{i + 1}.</span>
+                      {h.name}
+                    </span>
+                    <span className="ml-2 font-mono font-semibold text-gray-800">
+                      {String(h.score).padStart(5, "0")}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           {recordingUrl && (
             <div className="mt-5">
               <p className="mb-2 text-sm font-semibold text-gray-500">🎧 Deine Aufnahme</p>

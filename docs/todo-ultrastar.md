@@ -14,7 +14,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
       → Notenwert proportional zur Tonhöhen-Abweichung (voll bis 25 % der Toleranz, danach linear auf 0)
 - [x] **Punkte-Aufschlüsselung** im Ergebnis: Noten / Phrasenbonus / Goldene Noten / Gesamt (wie USDX-Highscore-Screen)
 - [x] **Rang/Note** zum Score: Nichtskönner, Amateur, Möchtegern, Fortgeschritten, Sternchen, Hit-Künstler, Superstar, UltraStar
-- [ ] **Top-10-Highscoreliste** pro Song+Schwierigkeit mit Spielernamen (statt nur lokalem Bestwert) + Namenseingabe
+- [x] **Top-10-Highscoreliste** pro Song+Schwierigkeit mit Spielernamen (localStorage, Namenseingabe im Ergebnis)
 - [ ] **Freestyle-Noten** (`F` im UltraStar-Format): kein Scoring, keine Notenbalken, Text kursiv; Rap-Golden (`G`) analog
 - [ ] **Streak/Combo-Anzeige** (aufeinanderfolgende Perfekt-Noten) — USDX zeigt Sterne/Funken bei Serien
 
