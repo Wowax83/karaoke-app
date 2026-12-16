@@ -106,6 +106,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [best, setBest] = useState<number>(() => readBest(song.id, "medium"));
   const [newBest, setNewBest] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [octaveTolerant, setOctaveTolerant] = useState<boolean>(
     () => readStorage(OCTAVE_KEY) === "1"
   );
@@ -193,6 +194,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setFeedback("");
       setNewBest(false);
       setCountdown(3);
+      setPaused(false);
 
       // Bildschirm wach halten (Tablet/Handy schläft sonst mitten im Song).
       try {
@@ -253,6 +255,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     stop();
     setFeedback("");
     setCountdown(0);
+    setPaused(false);
     const total = song.notes.length + song.notes.filter((n) => n.golden).length;
     const score = total ? Math.round((pointsRef.current / total) * 10000) : 0;
     if (score > readBest(song.id, difficulty)) {
@@ -262,6 +265,33 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
     setPhase((p) => (p === "running" ? "done" : p));
   }, [stop, song, difficulty]);
+
+  // Pause/Weiter: hält nur die Wiedergabe an — die Uhr steht, dadurch werden
+  // keine Treffer-Zeiten akkumuliert.
+  const togglePause = useCallback(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (paused) {
+      void a.play().catch(() => {});
+      setPaused(false);
+    } else {
+      a.pause();
+      setPaused(true);
+    }
+  }, [paused]);
+
+  const abort = useCallback(() => {
+    stop();
+    setPaused(false);
+    setFeedback("");
+    setPhase("idle");
+    setCurrentTime(0);
+    setCurrentPitch(null);
+    setHitCount(0);
+    setGoldenHit(0);
+    setScorePoints(0);
+    setCurrentLyric(-1);
+  }, [stop]);
 
   const drawCanvas = useCallback(
     (t: number, pitch: number | null, tEval: number) => {
@@ -477,10 +507,12 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       if (!parent) return;
       const w = parent.clientWidth;
       const dpr = window.devicePixelRatio || 1;
+      // Auf schmalen Screens flacherer Highway, sonst 570 px.
+      const h = w < 640 ? 320 : 570;
       canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(570 * dpr);
+      canvas.height = Math.floor(h * dpr);
       canvas.style.width = "100%";
-      canvas.style.height = "570px";
+      canvas.style.height = `${h}px`;
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -800,6 +832,24 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               <span className="font-mono text-sm font-bold text-white">
                 {formatTime(currentTime)}
               </span>
+              {phase === "running" && countdown === 0 && (
+                <>
+                  <button
+                    onClick={togglePause}
+                    title={paused ? "Weiter singen" : "Pause"}
+                    className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white transition hover:bg-white/25"
+                  >
+                    {paused ? "▶ Weiter" : "⏸ Pause"}
+                  </button>
+                  <button
+                    onClick={abort}
+                    title="Song abbrechen"
+                    className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold text-white transition hover:bg-red-500"
+                  >
+                    ⏹
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
