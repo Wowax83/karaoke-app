@@ -239,6 +239,12 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   // Eigene-Stimme-Anzeige: geglätteter MIDI-Wert + Verlauf der letzten 1,6 s
   const smoothMidiRef = useRef<number | null>(null);
   const trailRef = useRef<{ t: number; midi: number; color: string }[]>([]);
+  // Funken-Partikel (Perfekt-Serien, goldene Noten)
+  const particlesRef = useRef<
+    { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number }[]
+  >([]);
+  const burstRef = useRef<{ midi: number; golden: boolean; perfect: boolean }[]>([]);
+  const lastDrawMsRef = useRef(0);
   // Analyse-Puffer einmal allokieren (nicht jeden Frame new Float32Array).
   const bufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
   // Scoring-Zustand: pro Note angesammelter Punkte-Anteil (0..1).
@@ -372,6 +378,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       lastPushRef.current = 0;
       smoothMidiRef.current = null;
       trailRef.current = [];
+      particlesRef.current = [];
+      burstRef.current = [];
+      lastDrawMsRef.current = 0;
 
       const audio = audioRef.current;
       setPhase("running");
@@ -703,6 +712,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         else if (done) c.fillStyle = "#ef4444";
         else if (note.golden) c.fillStyle = "#f59e0b";
         else c.fillStyle = "#3b82f6";
+        // Goldene Noten leuchten (pulsierender Glow).
+        if (note.golden && !done) {
+          c.shadowColor = "rgba(251,191,36,0.95)";
+          c.shadowBlur = 10 + 8 * Math.sin(t * 7 + i);
+        }
         c.globalAlpha = done && !hit ? 0.5 : 1;
         const r = Math.min(8, (y2 - y1) / 2, (x2 - x1) / 2);
         c.beginPath();
@@ -714,6 +728,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         c.arcTo(x1, y1, x2, y1, rr);
         c.closePath();
         c.fill();
+        c.shadowBlur = 0;
         // Fortschritt: Balken füllt sich von links, während man singt.
         const frac = noteScoreRef.current[i] ?? 0;
         if (frac > 0 && frac < 1 && tEval >= note.start) {
@@ -848,6 +863,64 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         c.fillStyle = "#1f2937";
         c.fillText(label, lx + 1, ly + 10);
       }
+
+      // Funken: kurze Partikelwolken für Perfekt-Noten (golden = mehr Funken).
+      const nowMs = performance.now();
+      const pdt = Math.min(0.05, Math.max(0.001, (nowMs - lastDrawMsRef.current) / 1000));
+      lastDrawMsRef.current = nowMs;
+      const parts = particlesRef.current;
+      if (burstRef.current.length) {
+        for (const b of burstRef.current) {
+          const count = b.golden ? 30 : b.perfect ? 16 : 8;
+          for (let k = 0; k < count; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const sp = 60 + Math.random() * 140;
+            parts.push({
+              x: nowX,
+              y: y(b.midi),
+              vx: Math.cos(ang) * sp * 0.7 + 40,
+              vy: Math.sin(ang) * sp - 50,
+              life: 0.75 + Math.random() * 0.45,
+              max: 1.2,
+              color: b.golden
+                ? Math.random() < 0.5
+                  ? "#fbbf24"
+                  : "#fef08a"
+                : Math.random() < 0.5
+                  ? "#86efac"
+                  : "#ffffff",
+              size: 1.8 + Math.random() * 2.2,
+            });
+          }
+        }
+        burstRef.current = [];
+      }
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.life -= pdt;
+        if (p.life <= 0) {
+          parts.splice(i, 1);
+          continue;
+        }
+        p.vy += 240 * pdt;
+        p.x += p.vx * pdt;
+        p.y += p.vy * pdt;
+        c.globalAlpha = Math.max(0, Math.min(1, p.life / p.max));
+        c.fillStyle = p.color;
+        c.beginPath();
+        c.arc(p.x, p.y, p.size * 1.6, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(p.x, p.y, Math.max(0.8, p.size * 0.6), 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+      // Kleiner Haken für Tests: Anzahl aktiver Funken am Canvas.
+      if (canvasRef.current) {
+        const nParts = String(parts.length);
+        if (canvasRef.current.dataset.parts !== nParts) canvasRef.current.dataset.parts = nParts;
+      }
     },
     [song, midiMin, midiMax, difficulty, showLines, octaveTolerant]
   );
@@ -905,10 +978,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     while (idx < notes.length && notes[idx].start + notes[idx].duration < tEval) {
       // Abgelaufene Note: Serie („Perfekt“-Kette) fortschreiben.
       const sEnd = noteScoreRef.current[idx] ?? 0;
-      if (sEnd >= 0.9) {
-        streakRef.current += 1;
-        if (streakRef.current > maxStreakRef.current) maxStreakRef.current = streakRef.current;
-      } else if (sEnd < HIT_THRESHOLD) {
+      if (sEnd >= HIT_THRESHOLD) {
+        if (sEnd >= 0.9) {
+          streakRef.current += 1;
+          if (streakRef.current > maxStreakRef.current) maxStreakRef.current = streakRef.current;
+        }
+        // Funken für jede getroffene Note (mehr bei „Perfekt"/golden).
+        burstRef.current.push({ midi: notes[idx].midi, golden: !!notes[idx].golden, perfect: sEnd >= 0.9 });
+      } else {
         streakRef.current = 0;
       }
       idx++;
