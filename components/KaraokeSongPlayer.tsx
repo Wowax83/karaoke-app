@@ -296,17 +296,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
   const start = useCallback(async () => {
     setError(null);
+    // AudioContext synchron im Klick-Handler anlegen/fortsetzen — iOS/Safari
+    // erlaubt das nur direkt in der Geste, nicht erst nach einem await.
+    let ctx = audioCtxRef.current;
+    if (!ctx) {
+      ctx = new AudioContext({ latencyHint: "interactive" });
+      audioCtxRef.current = ctx;
+    }
+    void ctx.resume().catch(() => {});
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      // Einen AudioContext über die Session wiederverwenden:
-      // createMediaElementSource darf pro <audio> nur EINMAL gerufen werden
-      // und der Knoten bleibt an seinen Context gebunden.
-      let ctx = audioCtxRef.current;
-      if (!ctx) {
-        ctx = new AudioContext({ latencyHint: "interactive" });
-        audioCtxRef.current = ctx;
-      }
       await ctx.resume().catch(() => {});
       if (!recDestRef.current) {
         recDestRef.current = ctx.createMediaStreamDestination();
@@ -1032,6 +1032,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       <audio
         ref={audioRef}
         src={instrumental && song.instrumentalUrl ? song.instrumentalUrl : song.audio}
+        // CORS-Modus erzwingen: nur so ist das Element „CORS-clean“ und darf
+        // über MediaElementAudioSourceNode in den AudioContext (sonst bleibt
+        // die Musik stumm, während das Mikrofon weiterläuft).
+        crossOrigin="anonymous"
         preload="auto"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onEnded={finish}
