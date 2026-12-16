@@ -20,13 +20,13 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 
 ## 2. Optik Sing-Screen (USDX-Look)
 - [x] **Noten füllen sich während des Singens**: Balken füllt sich von links in Trefferfarbe (aktuell nur Farbwechsel grün ≥ 50 % → beides)
-- [ ] **Notenhöhe/Breite je Schwierigkeit**: USDX zeichnet auf „Schwer" deutlich dünnere Noten (Trefferfenster sichtbar machen)
+- [x] **Notenhöhe/Breite je Schwierigkeit**: USDX zeichnet auf „Schwer" deutlich dünnere Noten (Trefferfenster sichtbar machen)
 - [x] **Notenlinien/Tonleiter** + Taktstriche (Beat-/Measure-Linien) im Highway
 - [ ] **Spielerkennzeichnung** (P1/Name in Spielerfarbe, eigenes Score-Feld mit Rahmenfarbe, z. B. blau/rot)
 - [x] **Popup-Animation** neben dem Score („Perfekt!" skaliert ein) statt statischem Pill
 - [ ] **Silben-Highlight** in der aktiven Textzeile: aktuelles Wort/Silbe progressiv mitlaufend einfärben
 - [x] **Zeilenmarker in der ZEIT-Leiste** (Ticks pro Phrase) + „Gesamt"-Zeit
-- [ ] **Hintergrundbild (Backdrop/Cover)** wenn kein Video, Video **synchron** zu `audio.currentTime` (aktuell unabhängige Loop)
+- [x] **Hintergrundbild (Backdrop/Cover)** wenn kein Video, Video **synchron** zu `audio.currentTime` (Drift-Korrektur, pausiert mit)
 - [ ] **Funken-/Glow-Effekte** bei Perfekt-Serien und goldenen Noten
 - [ ] **Kamera-/Scroll-Optionen**: Vorausschauzeit, Textgröße, Notenlinien ein/aus (USDX: Optionen „Notenlinien", Textgröße)
 

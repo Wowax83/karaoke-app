@@ -186,6 +186,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -322,6 +323,13 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       }
       setRecordingUrl(null);
       setBreakdown({ notes: 0, phrase: 0, golden: 0, rank: "" });
+      if (videoRef.current) {
+        try {
+          videoRef.current.currentTime = 0;
+        } catch {
+          /* Video noch nicht geladen */
+        }
+      }
 
       // Bildschirm wach halten (Tablet/Handy schläft sonst mitten im Song).
       try {
@@ -417,6 +425,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     analyserRef.current = null;
     monitorGainRef.current = null;
     audioRef.current?.pause();
+    videoRef.current?.pause();
   }, []);
 
   // Phrasenbonus abrechnen, sobald eine Zeile komplett durch ist.
@@ -555,8 +564,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         const x1 = nowX + (note.start - t) * pxPerSec;
         const x2 = nowX + (note.start + note.duration - t) * pxPerSec;
         if (x2 < padL || x1 > W - padR) return;
-        const y1 = y(note.midi + 0.45);
-        const y2 = y(note.midi - 0.45);
+        // Wie im Original: je schwerer, desto dünner der Balken (Trefferfenster).
+        const halfH = difficulty === "hard" ? 0.28 : difficulty === "medium" ? 0.38 : 0.48;
+        const y1 = y(note.midi + halfH);
+        const y2 = y(note.midi - halfH);
         const hit = (noteScoreRef.current[i] ?? 0) >= HIT_THRESHOLD;
         const done = tEval > note.start + note.duration;
         if (hit) c.fillStyle = "#22c55e";
@@ -634,6 +645,24 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     const offsetSec = offsetRef.current / 1000;
     // Bewertungszeit: um den Mikrofon-Versatz zurückversetzt (Latenz-Ausgleich).
     const tEval = t - offsetSec;
+
+    // Video an die Songposition koppeln (wie im Original): pausiert mit,
+    // und korrigiert den Versatz, sobald er über 0,35 s liegt.
+    const vid = videoRef.current;
+    if (vid) {
+      if (audio.paused) {
+        if (!vid.paused) vid.pause();
+      } else {
+        if (vid.paused) void vid.play().catch(() => {});
+        if (Math.abs(vid.currentTime - t) > 0.35) {
+          try {
+            vid.currentTime = t;
+          } catch {
+            /* Video noch nicht bereit */
+          }
+        }
+      }
+    }
 
     // Zeit seit dem letzten Frame (für die Treffer-Akkumulation).
     let dt = t - lastTimeRef.current;
@@ -1009,16 +1038,25 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           className="relative overflow-hidden rounded-2xl border border-blue-200"
           style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
         >
-          {song.videoUrl && (
+          {song.videoUrl ? (
             <video
+              ref={videoRef}
               src={song.videoUrl}
-              autoPlay
               muted
               loop
               playsInline
+              preload="auto"
               className="absolute inset-0 h-full w-full object-cover opacity-40"
             />
-          )}
+          ) : song.coverUrl ? (
+            // Kein Video: Cover als weichgezeichneter Hintergrund (wie USDX-Backdrop)
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={song.coverUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl"
+            />
+          ) : null}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
