@@ -9,12 +9,11 @@ Score-Kasten, ZEIT-Leiste, Schwierigkeitsgrade, Instrumental, Monitoring, Mikro-
 Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freestyle-Noten fehlen.
 
 ## 1. Scoring & Bewertung (spürbarste Lücke)
-- [ ] **Phrasenbonus**: Bonus für eine komplett gut gesungene Zeile/Phrase (USDX: eigener Punktetopf „Phrasenbonus")
-- [ ] **8-stufige Bewertung** statt 3: Perfekt / Cool / Toll / Gut / O.K. / Schlecht / Mies / Grausam (POPUP_* in USDX)
-      → Notenwert proportional zur Tonhöhen-Abweichung (z. B. 100 % bei 0 Cent linear auf 0 % bei Toleranzgrenze),
-      nicht feste Stufen 1.0 / 0.6 / 0
-- [ ] **Punkte-Aufschlüsselung** im Ergebnis: Noten / Phrasenbonus / Goldene Noten / Gesamt (wie USDX-Highscore-Screen)
-- [ ] **Rang/Note** zum Score: Nichtskönner, Amateur, Möchtegern, Fortgeschritten, Sternchen, Hit-Künstler, Superstar, UltraStar
+- [x] **Phrasenbonus**: Bonus für eine komplett gut gesungene Zeile/Phrase (USDX: eigener Punktetopf „Phrasenbonus")
+- [x] **8-stufige Bewertung** statt 3: Perfekt / Cool / Toll / Gut / O.K. / Schlecht / Mies / Grausam (POPUP_* in USDX)
+      → Notenwert proportional zur Tonhöhen-Abweichung (voll bis 25 % der Toleranz, danach linear auf 0)
+- [x] **Punkte-Aufschlüsselung** im Ergebnis: Noten / Phrasenbonus / Goldene Noten / Gesamt (wie USDX-Highscore-Screen)
+- [x] **Rang/Note** zum Score: Nichtskönner, Amateur, Möchtegern, Fortgeschritten, Sternchen, Hit-Künstler, Superstar, UltraStar
 - [ ] **Top-10-Highscoreliste** pro Song+Schwierigkeit mit Spielernamen (statt nur lokalem Bestwert) + Namenseingabe
 - [ ] **Freestyle-Noten** (`F` im UltraStar-Format): kein Scoring, keine Notenbalken, Text kursiv; Rap-Golden (`G`) analog
 - [ ] **Streak/Combo-Anzeige** (aufeinanderfolgende Perfekt-Noten) — USDX zeigt Sterne/Funken bei Serien
