@@ -44,6 +44,35 @@ const GOOD_WEIGHT = 0.6;
 const DETECT_INTERVAL_MS = 30;
 // UI-Update-Rate (Score/Text/Zeit) — 10 Hz statt 60 fps React-Renders.
 const PUSH_INTERVAL_MS = 100;
+// Vorlauf vor dem ersten Ton (Countdown 3-2-1).
+const COUNTDOWN_STEP_MS = 800;
+const OCTAVE_KEY = "karaoke.octaveTolerant";
+
+function readStorage(key: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+function bestKey(songId: string, d: Difficulty): string {
+  return `karaoke.best.${songId}.${d}`;
+}
+
+function readBest(songId: string, d: Difficulty): number {
+  const raw = readStorage(bestKey(songId, d));
+  const v = raw != null ? Number(raw) : 0;
+  return Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+}
 
 // Echter Karaoke-Player: spielt die echte Audio ab, erkennt die gesungene
 // Tonhöhe und scored gegen die UltraStar-Noten (anhaltende Treffer, Teilerfolge).
@@ -74,6 +103,12 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       return 0;
     }
   });
+  const [best, setBest] = useState<number>(() => readBest(song.id, "medium"));
+  const [newBest, setNewBest] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [octaveTolerant, setOctaveTolerant] = useState<boolean>(
+    () => readStorage(OCTAVE_KEY) === "1"
+  );
 
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -99,6 +134,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const lastPitchRef = useRef<number | null>(null);
   const lastPushRef = useRef(0);
   const offsetRef = useRef(0);
+  const countdownTimersRef = useRef<number[]>([]);
+  const wakeLockRef = useRef<{ release(): Promise<void> } | null>(null);
 
   const hasNotes = song.notes.length > 0;
   const midiMin = hasNotes ? Math.min(...song.notes.map((n) => n.midi)) - 2 : 48;
@@ -146,15 +183,6 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       lastPushRef.current = 0;
 
       const audio = audioRef.current;
-      if (audio) {
-        try {
-          audio.currentTime = 0;
-        } catch {
-          /* Metadata noch nicht geladen – play() startet dann von vorn */
-        }
-        await audio.play().catch(() => {});
-      }
-
       setPhase("running");
       setCurrentTime(0);
       setCurrentPitch(null);
@@ -163,6 +191,42 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setScorePoints(0);
       setCurrentLyric(-1);
       setFeedback("");
+      setNewBest(false);
+      setCountdown(3);
+
+      // Bildschirm wach halten (Tablet/Handy schläft sonst mitten im Song).
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> };
+        };
+        wakeLockRef.current = (await nav.wakeLock?.request("screen")) ?? null;
+      } catch {
+        /* Wake Lock nicht verfügbar */
+      }
+
+      // Countdown 3-2-1; die Wiedergabe startet erst nach dem letzten Tick.
+      const timers: number[] = [];
+      [2, 1].forEach((n, i) => {
+        timers.push(
+          window.setTimeout(() => setCountdown(n), COUNTDOWN_STEP_MS * (i + 1))
+        );
+      });
+      timers.push(
+        window.setTimeout(() => {
+          setCountdown(0);
+          lastTimeRef.current = 0;
+          const a = audioRef.current;
+          if (a) {
+            try {
+              a.currentTime = 0;
+            } catch {
+              /* Metadata noch nicht geladen – play() startet dann von vorn */
+            }
+            void a.play().catch(() => {});
+          }
+        }, COUNTDOWN_STEP_MS * 3)
+      );
+      countdownTimersRef.current = timers;
     } catch {
       setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
     }
@@ -171,6 +235,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   // Laufende Ressourcen (Mikrofon, AudioContext, rAF, Wiedergabe) freigeben.
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
+    countdownTimersRef.current.forEach((id) => window.clearTimeout(id));
+    countdownTimersRef.current = [];
+    wakeLockRef.current?.release().catch(() => {});
+    wakeLockRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     audioCtxRef.current?.close().catch(() => {});
@@ -184,8 +252,16 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const finish = useCallback(() => {
     stop();
     setFeedback("");
+    setCountdown(0);
+    const total = song.notes.length + song.notes.filter((n) => n.golden).length;
+    const score = total ? Math.round((pointsRef.current / total) * 10000) : 0;
+    if (score > readBest(song.id, difficulty)) {
+      writeStorage(bestKey(song.id, difficulty), String(score));
+      setBest(score);
+      setNewBest(true);
+    }
     setPhase((p) => (p === "running" ? "done" : p));
-  }, [stop]);
+  }, [stop, song, difficulty]);
 
   const drawCanvas = useCallback(
     (t: number, pitch: number | null, tEval: number) => {
@@ -322,7 +398,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const m = freqToMidi(pitch);
       const note = notes[active];
       const dur = Math.max(note.duration, 0.05);
-      const diff = Math.abs(m - note.midi);
+      let diff = Math.abs(m - note.midi);
+      // Oktav-Toleranz: Frau singt das Original, Mann eine Oktave tiefer.
+      if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
       const tol = DIFFICULTIES[difficulty];
       if (diff <= tol.perfect) {
         perfTimeRef.current[active] = Math.min(
@@ -384,7 +462,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
-  }, [song, duration, drawCanvas, difficulty, finish]);
+  }, [song, duration, drawCanvas, difficulty, finish, octaveTolerant]);
 
   useEffect(() => {
     if (phase === "running") rafRef.current = requestAnimationFrame(tick);
@@ -436,6 +514,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     } catch {
       /* ignore */
     }
+  };
+
+  const chooseDifficulty = (d: Difficulty) => {
+    setDifficulty(d);
+    setBest(readBest(song.id, d));
   };
 
   if (!hasNotes) {
@@ -511,7 +594,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               {(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => (
                 <button
                   key={d}
-                  onClick={() => setDifficulty(d)}
+                  onClick={() => chooseDifficulty(d)}
                   className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                     difficulty === d
                       ? "bg-brand text-white shadow"
@@ -601,6 +684,30 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             </span>
           </div>
 
+          <div className="mb-5 flex flex-col items-center gap-1">
+            <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+              <input
+                type="checkbox"
+                checked={octaveTolerant}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  setOctaveTolerant(v);
+                  writeStorage(OCTAVE_KEY, v ? "1" : "0");
+                }}
+                className="h-4 w-4 accent-brand"
+              />
+              Oktav-Toleranz (eine Oktave tiefer zählt auch)
+            </label>
+            {best > 0 && (
+              <span className="text-sm text-gray-500">
+                🏆 Bestwert ({DIFFICULTIES[difficulty].label}):{" "}
+                <span className="font-mono font-bold text-gray-700">
+                  {String(best).padStart(5, "0")}
+                </span>
+              </span>
+            )}
+          </div>
+
           <button
             onClick={start}
             className="rounded-full bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark"
@@ -632,6 +739,13 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 "repeating-linear-gradient(0deg, transparent 0px, transparent 39px, rgba(255,255,255,0.25) 39px, rgba(255,255,255,0.25) 40px)",
             }}
           />
+          {countdown > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-blue-950/30">
+              <span className="text-8xl font-black text-white drop-shadow-lg">
+                {countdown}
+              </span>
+            </div>
+          )}
           <div className="relative">
             <div className="flex items-center gap-2 px-3 pb-4 pt-6 sm:gap-3 sm:px-4">
               <div className="min-w-0 flex-1">
@@ -698,6 +812,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             {finalScore.toString().padStart(5, "0")}
           </p>
           <p className="mt-1 text-lg text-gray-500">{"★".repeat(stars)}{"☆".repeat(5 - stars)}</p>
+          {newBest && (
+            <p className="mt-2 font-semibold text-amber-600">🏆 Neuer Bestwert!</p>
+          )}
           <p className="mt-2 text-gray-600">
             {hitCount} von {totalNotes} Noten getroffen · {goldenHit} goldene · {percent} %
           </p>
