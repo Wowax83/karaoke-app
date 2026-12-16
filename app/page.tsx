@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SONGS, songDuration } from "@/lib/songs";
 import { fetchSongs, type BackendSong } from "@/lib/backend";
+import PlayerSetup from "@/components/PlayerSetup";
 
 export default function Home() {
   const [query, setQuery] = useState("");
@@ -51,6 +52,25 @@ export default function Home() {
             Mehr erfahren
           </a>
         </div>
+      </section>
+
+      {/* Spieler (wie im UltraStar-Startbildschirm) */}
+      <section id="spieler" className="mx-auto max-w-5xl px-4 pb-12">
+        <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-xl font-semibold text-gray-800">Spieler</h2>
+            <p className="text-sm text-gray-500">
+              Wer singt? Name und Farbe einstellen — der erste Spieler ist der Sänger.
+            </p>
+          </div>
+          <a
+            href="/einstellungen"
+            className="self-start text-sm font-semibold text-brand transition hover:text-brand-dark sm:self-auto"
+          >
+            ⚙️ Alle Einstellungen
+          </a>
+        </div>
+        <PlayerSetup />
       </section>
 
       {/* Deine Musik (vom Server) */}

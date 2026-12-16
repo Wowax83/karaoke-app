@@ -48,6 +48,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [ ] **Statistik-Seite** (meistgesungene Songs, Bestwerte, Verlauf)
 
 ## 5. Tools & Infrastruktur
+- [x] **Spieler + Einstellungen am Anfang** (wie USDX-Startbildschirm): Spielerliste mit Name/Farbe (bis 6, `karaoke.players`), Einstellungs-Seite `/einstellungen` mit Spiel (Schwierigkeit, Oktav-Toleranz), Mikrofon (Versatz), Anzeige (Notenlinien, großer Text); Startseite mit Spieler-Bereich, Nav-Link „Einstellungen“; P1-Kachel im Player in Spielerfarbe + Name, Bestenliste mit Spielernamen vorbelegt
 - [ ] **Song-Editor** (Beat-Raster, Noten setzen, Text silbieren, Vorschau) — entspricht USDX Song Editor
 - [ ] **Import/Export**: `.txt` mit Duett-/Medley-Tags, `#INSTRUMENTAL`, `#VOCALS`-Lautstärke (Format-Seite usdx.eu/format)
 - [ ] **Per-Spieler-Mikrofon** (Gerät, Pegel, Latenz) statt globale Einstellungen

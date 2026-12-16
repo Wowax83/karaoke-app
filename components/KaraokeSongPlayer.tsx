@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { detectPitch, freqToMidi, midiToNoteName } from "@/lib/pitch";
+import { loadPlayers, PREF_KEYS, prefGet, prefSet, type PlayerProfile } from "@/lib/prefs";
 
 export interface KaraokeNote {
   start: number;
@@ -190,7 +191,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [volume, setVolume] = useState(1);
-  const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => {
+    const d = prefGet(PREF_KEYS.difficulty);
+    return d === "easy" || d === "hard" ? d : "medium";
+  });
+  // Spielerprofil (Name + Farbe) aus den Einstellungen — erst nach Mount, SSR-sicher.
+  const [player, setPlayer] = useState<PlayerProfile | null>(null);
+  useEffect(() => {
+    setPlayer(loadPlayers()[0]);
+  }, []);
+  const playerName = player?.name?.trim() || "Spieler 1";
+  const playerColor = player?.color || "#dc2626";
   const [monitor, setMonitor] = useState(true);
   const [monitorVolume, setMonitorVolume] = useState(0.5);
   const [instrumental, setInstrumental] = useState(false);
@@ -403,7 +414,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setRecordingUrl(null);
       setBreakdown({ notes: 0, phrase: 0, golden: 0, rank: "" });
       setCanSubmit(false);
-      setNameInput("");
+      setNameInput(loadPlayers()[0]?.name || "");
       if (videoRef.current) {
         try {
           videoRef.current.currentTime = 0;
@@ -1142,6 +1153,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
   const chooseDifficulty = (d: Difficulty) => {
     setDifficulty(d);
+    prefSet(PREF_KEYS.difficulty, d);
     setBest(readBest(song.id, d));
     setHighscores(readHighscores(song.id, d));
   };
@@ -1423,10 +1435,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
               <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
-                <span className="rounded bg-blue-900/15 px-2 py-0.5 text-[11px] font-black tracking-widest text-blue-900">
-                  P1
+                <span
+                  className="max-w-full truncate rounded px-2 py-0.5 text-[11px] font-black tracking-widest text-white"
+                  style={{ background: playerColor }}
+                  title={playerName}
+                >
+                  P1 · {playerName}
                 </span>
-                <div className="w-full rounded-lg border-2 border-red-900 bg-gradient-to-b from-red-500 to-red-700 py-2 text-center shadow-md">
+                <div
+                  className="w-full rounded-lg border-2 py-2 text-center shadow-md"
+                  style={{ background: playerColor, borderColor: "rgba(0,0,0,0.35)" }}
+                >
                   <span className="font-mono text-lg font-bold tracking-wider text-white sm:text-xl">
                     {String(finalScore).padStart(5, "0")}
                   </span>

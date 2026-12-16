@@ -50,6 +50,9 @@ export default function RootLayout({
               <a href="/#about" className="transition-colors hover:text-brand">
                 Über
               </a>
+              <a href="/einstellungen" className="transition-colors hover:text-brand">
+                Einstellungen
+              </a>
             </nav>
           </div>
         </header>
