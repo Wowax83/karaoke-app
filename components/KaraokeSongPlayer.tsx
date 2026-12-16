@@ -107,6 +107,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [newBest, setNewBest] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const [octaveTolerant, setOctaveTolerant] = useState<boolean>(
     () => readStorage(OCTAVE_KEY) === "1"
   );
@@ -137,6 +138,15 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const offsetRef = useRef(0);
   const countdownTimersRef = useRef<number[]>([]);
   const wakeLockRef = useRef<{ release(): Promise<void> } | null>(null);
+  const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const elementSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const musicGainRef = useRef<GainNode | null>(null);
+  const recDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recChunksRef = useRef<Blob[]>([]);
+  const recDiscardRef = useRef(false);
+  const recUrlRef = useRef<string | null>(null);
+  const recExtRef = useRef("webm");
 
   const hasNotes = song.notes.length > 0;
   const midiMin = hasNotes ? Math.min(...song.notes.map((n) => n.midi)) - 2 : 48;
@@ -153,9 +163,21 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const ctx = new AudioContext({ latencyHint: "interactive" });
+      // Einen AudioContext über die Session wiederverwenden:
+      // createMediaElementSource darf pro <audio> nur EINMAL gerufen werden
+      // und der Knoten bleibt an seinen Context gebunden.
+      let ctx = audioCtxRef.current;
+      if (!ctx) {
+        ctx = new AudioContext({ latencyHint: "interactive" });
+        audioCtxRef.current = ctx;
+      }
       await ctx.resume().catch(() => {});
+      if (!recDestRef.current) {
+        recDestRef.current = ctx.createMediaStreamDestination();
+      }
+      micSourceRef.current?.disconnect();
       const source = ctx.createMediaStreamSource(stream);
+      micSourceRef.current = source;
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.4;
@@ -166,9 +188,33 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       source.connect(monitorGain);
       monitorGain.connect(ctx.destination);
       monitorGainRef.current = monitorGain;
-      audioCtxRef.current = ctx;
       analyserRef.current = analyser;
+      // Mikro für die Aufnahme zum Misch-Ziel
+      source.connect(recDestRef.current);
       bufRef.current = new Float32Array(analyser.fftSize);
+
+      // Musik durch den Graph leiten (für die Aufnahme) und den Pegel über
+      // einen Gain-Node regeln.
+      const audioEl = audioRef.current;
+      if (audioEl) {
+        try {
+          if (!elementSourceRef.current) {
+            elementSourceRef.current = ctx.createMediaElementSource(audioEl);
+          }
+          let musicGain = musicGainRef.current;
+          if (!musicGain) {
+            musicGain = ctx.createGain();
+            elementSourceRef.current.connect(musicGain);
+            musicGain.connect(ctx.destination);
+            musicGainRef.current = musicGain;
+          }
+          musicGain.connect(recDestRef.current);
+          musicGain.gain.value = volume;
+          audioEl.volume = 1;
+        } catch {
+          /* Routing nicht möglich – Wiedergabe läuft dann ohne Aufnahme */
+        }
+      }
 
       const n = song.notes.length;
       perfTimeRef.current = new Float32Array(n);
@@ -195,6 +241,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setNewBest(false);
       setCountdown(3);
       setPaused(false);
+      if (recUrlRef.current) {
+        URL.revokeObjectURL(recUrlRef.current);
+        recUrlRef.current = null;
+      }
+      setRecordingUrl(null);
 
       // Bildschirm wach halten (Tablet/Handy schläft sonst mitten im Song).
       try {
@@ -226,25 +277,67 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             }
             void a.play().catch(() => {});
           }
+          // Aufnahme starten (Mikro + Musik gemischt)
+          try {
+            const recDest = recDestRef.current;
+            if (typeof MediaRecorder !== "undefined" && recDest) {
+              const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+              const mime = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+              recChunksRef.current = [];
+              recDiscardRef.current = false;
+              recExtRef.current = mime.includes("mp4") ? "m4a" : "webm";
+              const rec = new MediaRecorder(
+                recDest.stream,
+                mime ? { mimeType: mime } : undefined
+              );
+              rec.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) recChunksRef.current.push(e.data);
+              };
+              rec.onstop = () => {
+                const chunks = recChunksRef.current;
+                recChunksRef.current = [];
+                if (recDiscardRef.current || chunks.length === 0) return;
+                const blob = new Blob(chunks, { type: mime || "audio/webm" });
+                if (recUrlRef.current) URL.revokeObjectURL(recUrlRef.current);
+                const url = URL.createObjectURL(blob);
+                recUrlRef.current = url;
+                setRecordingUrl(url);
+              };
+              rec.start(1000);
+              mediaRecorderRef.current = rec;
+            }
+          } catch {
+            /* Aufnahme nicht verfügbar – Wiedergabe bleibt normal */
+          }
         }, COUNTDOWN_STEP_MS * 3)
       );
       countdownTimersRef.current = timers;
     } catch {
       setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
     }
-  }, [monitor, monitorVolume, song.notes.length]);
+  }, [monitor, monitorVolume, song.notes.length, volume]);
 
-  // Laufende Ressourcen (Mikrofon, AudioContext, rAF, Wiedergabe) freigeben.
+  // Laufende Ressourcen (Mikrofon, rAF, Aufnahme, Wiedergabe) freigeben.
+  // Der AudioContext bleibt für einen Neustart bestehen (siehe start()).
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     countdownTimersRef.current.forEach((id) => window.clearTimeout(id));
     countdownTimersRef.current = [];
     wakeLockRef.current?.release().catch(() => {});
     wakeLockRef.current = null;
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    mediaRecorderRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    audioCtxRef.current?.close().catch(() => {});
-    audioCtxRef.current = null;
+    micSourceRef.current?.disconnect();
+    micSourceRef.current = null;
     analyserRef.current = null;
     monitorGainRef.current = null;
     audioRef.current?.pause();
@@ -281,6 +374,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   }, [paused]);
 
   const abort = useCallback(() => {
+    recDiscardRef.current = true;
     stop();
     setPaused(false);
     setFeedback("");
@@ -520,10 +614,28 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     return () => ro.disconnect();
   }, [phase]);
 
-  useEffect(() => () => stop(), [stop]);
+  useEffect(
+    () => () => {
+      stop();
+      audioCtxRef.current?.close().catch(() => {});
+      audioCtxRef.current = null;
+      elementSourceRef.current = null;
+      musicGainRef.current = null;
+      recDestRef.current = null;
+      if (recUrlRef.current) URL.revokeObjectURL(recUrlRef.current);
+      recUrlRef.current = null;
+    },
+    [stop]
+  );
 
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
+    if (musicGainRef.current) {
+      // Musik läuft über den Gain-Node im Graph (Aufnahme-Pfad).
+      musicGainRef.current.gain.value = volume;
+      if (audioRef.current) audioRef.current.volume = 1;
+    } else if (audioRef.current) {
+      audioRef.current.volume = volume;
+    }
   }, [volume]);
 
   useEffect(() => {
@@ -868,6 +980,19 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           <p className="mt-2 text-gray-600">
             {hitCount} von {totalNotes} Noten getroffen · {goldenHit} goldene · {percent} %
           </p>
+          {recordingUrl && (
+            <div className="mt-5">
+              <p className="mb-2 text-sm font-semibold text-gray-500">🎧 Deine Aufnahme</p>
+              <audio controls src={recordingUrl} className="mx-auto w-full max-w-md" />
+              <a
+                href={recordingUrl}
+                download={`karaoke-${song.title.replace(/[^\w\-]+/g, "_")}.${recExtRef.current}`}
+                className="mt-2 inline-block text-sm font-semibold text-brand hover:underline"
+              >
+                ⬇ Aufnahme herunterladen
+              </a>
+            </div>
+          )}
           <button
             onClick={() => {
               stop();
