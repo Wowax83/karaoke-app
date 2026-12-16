@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { detectPitch, freqToMidi } from "@/lib/pitch";
+import Link from "next/link";
+import { detectPitch, freqToMidi, midiToNoteName } from "@/lib/pitch";
 
 export interface KaraokeNote {
   start: number;
@@ -33,15 +34,27 @@ const DIFFICULTIES = {
 } as const;
 type Difficulty = keyof typeof DIFFICULTIES;
 
+const OFFSET_KEY = "karaoke.offsetMs";
+const MAX_OFFSET_MS = 300;
+// Anteil der Notendauer, ab dem eine Note als „getroffen“ gilt (Farbe + Zähler).
+const HIT_THRESHOLD = 0.5;
+// Punkte-Gewicht für „Good“ gegenüber „Perfect“ (1.0).
+const GOOD_WEIGHT = 0.6;
+// Tonhöhe wird nicht in jedem Frame berechnet — 30 Hz reicht und schont das Handy.
+const DETECT_INTERVAL_MS = 30;
+// UI-Update-Rate (Score/Text/Zeit) — 10 Hz statt 60 fps React-Renders.
+const PUSH_INTERVAL_MS = 100;
+
 // Echter Karaoke-Player: spielt die echte Audio ab, erkennt die gesungene
-// Tonhöhe und scored gegen die extrahierten Noten (UltraStar-Look).
+// Tonhöhe und scored gegen die UltraStar-Noten (anhaltende Treffer, Teilerfolge).
 export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [phase, setPhase] = useState<"idle" | "running" | "done">("idle");
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [currentPitch, setCurrentPitch] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
+  const [hitCount, setHitCount] = useState(0);
   const [goldenHit, setGoldenHit] = useState(0);
+  const [scorePoints, setScorePoints] = useState(0);
   const [currentLyric, setCurrentLyric] = useState(-1);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +63,18 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [monitor, setMonitor] = useState(true);
   const [monitorVolume, setMonitorVolume] = useState(0.5);
   const [instrumental, setInstrumental] = useState(false);
+  const [offsetMs, setOffsetMs] = useState<number>(() => {
+    if (typeof window === "undefined") return 0;
+    try {
+      const raw = window.localStorage.getItem(OFFSET_KEY);
+      const v = raw != null ? Number(raw) : 0;
+      if (!Number.isFinite(v)) return 0;
+      return Math.max(-MAX_OFFSET_MS, Math.min(MAX_OFFSET_MS, v));
+    } catch {
+      return 0;
+    }
+  });
+
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -58,15 +83,28 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const monitorGainRef = useRef<GainNode | null>(null);
   const rafRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hitNotesRef = useRef<Set<number>>(new Set());
-  const hitGoldenRef = useRef<Set<number>>(new Set());
+  // Analyse-Puffer einmal allokieren (nicht jeden Frame new Float32Array).
+  const bufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
+  // Scoring-Zustand: pro Note angesammelte Trefferzeit (Sekunden).
+  const perfTimeRef = useRef<Float32Array>(new Float32Array(0));
+  const goodTimeRef = useRef<Float32Array>(new Float32Array(0));
+  // 0..1 pro Note: perfekter Anteil + 0.6 * guter Anteil.
+  const noteScoreRef = useRef<Float32Array>(new Float32Array(0));
+  const pointsRef = useRef(0);
+  const hitCountRef = useRef(0);
+  const goldenHitRef = useRef(0);
+  const noteIdxRef = useRef(0);
+  const lastTimeRef = useRef(0);
+  const lastDetectRef = useRef(0);
+  const lastPitchRef = useRef<number | null>(null);
+  const lastPushRef = useRef(0);
+  const offsetRef = useRef(0);
 
-  const midiMin = Math.min(...song.notes.map((n) => n.midi)) - 2;
-  const midiMax = Math.max(...song.notes.map((n) => n.midi)) + 2;
+  const hasNotes = song.notes.length > 0;
+  const midiMin = hasNotes ? Math.min(...song.notes.map((n) => n.midi)) - 2 : 48;
+  const midiMax = hasNotes ? Math.max(...song.notes.map((n) => n.midi)) + 2 : 72;
   const totalNotes = song.notes.length;
   const goldenCount = song.notes.filter((n) => n.golden).length;
-  const hitCount = score;
-  const scorePoints = hitCount + goldenHit;
   const totalPoints = totalNotes + goldenCount;
   const finalScore = totalPoints ? Math.round((scorePoints / totalPoints) * 10000) : 0;
   const percent = totalPoints ? Math.round((scorePoints / totalPoints) * 100) : 0;
@@ -92,32 +130,65 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       monitorGainRef.current = monitorGain;
       audioCtxRef.current = ctx;
       analyserRef.current = analyser;
+      bufRef.current = new Float32Array(analyser.fftSize);
 
-      hitNotesRef.current = new Set();
-      hitGoldenRef.current = new Set();
+      const n = song.notes.length;
+      perfTimeRef.current = new Float32Array(n);
+      goodTimeRef.current = new Float32Array(n);
+      noteScoreRef.current = new Float32Array(n);
+      pointsRef.current = 0;
+      hitCountRef.current = 0;
+      goldenHitRef.current = 0;
+      noteIdxRef.current = 0;
+      lastTimeRef.current = 0;
+      lastDetectRef.current = 0;
+      lastPitchRef.current = null;
+      lastPushRef.current = 0;
+
       const audio = audioRef.current;
-      if (audio) await audio.play().catch(() => {});
+      if (audio) {
+        try {
+          audio.currentTime = 0;
+        } catch {
+          /* Metadata noch nicht geladen – play() startet dann von vorn */
+        }
+        await audio.play().catch(() => {});
+      }
 
       setPhase("running");
       setCurrentTime(0);
-      setScore(0);
+      setCurrentPitch(null);
+      setHitCount(0);
+      setGoldenHit(0);
+      setScorePoints(0);
       setCurrentLyric(-1);
       setFeedback("");
     } catch {
       setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
     }
-  }, [monitor, monitorVolume]);
+  }, [monitor, monitorVolume, song.notes.length]);
 
+  // Laufende Ressourcen (Mikrofon, AudioContext, rAF, Wiedergabe) freigeben.
   const stop = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
+    analyserRef.current = null;
+    monitorGainRef.current = null;
     audioRef.current?.pause();
   }, []);
 
+  // Songende: Mikrofon/Monitoring sofort aus, sonst bleibt die Stimme live hörbar.
+  const finish = useCallback(() => {
+    stop();
+    setFeedback("");
+    setPhase((p) => (p === "running" ? "done" : p));
+  }, [stop]);
+
   const drawCanvas = useCallback(
-    (t: number, pitch: number | null) => {
+    (t: number, pitch: number | null, tEval: number) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const c = canvas.getContext("2d");
@@ -145,13 +216,13 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         if (x2 < padL || x1 > W - padR) return;
         const y1 = y(note.midi + 0.45);
         const y2 = y(note.midi - 0.45);
-        const hit = hitNotesRef.current.has(i);
-        const done = t > note.start + note.duration;
+        const hit = (noteScoreRef.current[i] ?? 0) >= HIT_THRESHOLD;
+        const done = tEval > note.start + note.duration;
         if (hit) c.fillStyle = "#22c55e";
         else if (done) c.fillStyle = "#ef4444";
         else if (note.golden) c.fillStyle = "#f59e0b";
         else c.fillStyle = "#3b82f6";
-        c.globalAlpha = done ? 0.5 : 1;
+        c.globalAlpha = done && !hit ? 0.5 : 1;
         const r = Math.min(8, (y2 - y1) / 2, (x2 - x1) / 2);
         c.beginPath();
         const rr = Math.max(0, Math.min(r, (x2 - x1) / 2, (y2 - y1) / 2));
@@ -169,7 +240,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           c.font = "bold 12px sans-serif";
           c.textAlign = "left";
           c.fillText(note.text, x1 + 2, y1 - 5);
-          if (t >= note.start && t <= note.start + note.duration) {
+          if (tEval >= note.start && tEval <= note.start + note.duration) {
             const tw = c.measureText(note.text).width;
             c.fillStyle = "#dc2626";
             c.beginPath();
@@ -186,16 +257,19 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       c.lineTo(nowX, padT + plotH);
       c.stroke();
 
+      // Bei Mikrofon-Versatz sitzt der Punkt um genau diesen Versatz neben der
+      // Cursor-Linie — auf den Noten, die gerade bewertet werden.
+      const dotX = nowX + (tEval - t) * pxPerSec;
       if (pitch !== null) {
         const m = freqToMidi(pitch);
         if (m >= midiMin && m <= midiMax) {
           c.fillStyle = "#dc2626";
           c.beginPath();
-          c.arc(nowX, y(m), 7, 0, Math.PI * 2);
+          c.arc(dotX, y(m), 7, 0, Math.PI * 2);
           c.fill();
           c.fillStyle = "#fff";
           c.font = "11px sans-serif";
-          c.fillText(m.toFixed(0), nowX + 12, y(m) + 4);
+          c.fillText(midiToNoteName(m), dotX + 12, y(m) + 4);
         }
       }
     },
@@ -205,52 +279,112 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const tick = useCallback(() => {
     const audio = audioRef.current;
     const analyser = analyserRef.current;
-    if (!audio || !analyser) return;
-    const t = audio.currentTime;
-
-    const buf = new Float32Array(analyser.fftSize);
-    analyser.getFloatTimeDomainData(buf);
     const ctx = audioCtxRef.current;
-    const pitch = ctx ? detectPitch(buf, ctx.sampleRate) : null;
-    setCurrentPitch(pitch);
+    if (!audio || !analyser || !ctx) return;
+    const t = audio.currentTime;
+    const offsetSec = offsetRef.current / 1000;
+    // Bewertungszeit: um den Mikrofon-Versatz zurückversetzt (Latenz-Ausgleich).
+    const tEval = t - offsetSec;
+
+    // Zeit seit dem letzten Frame (für die Treffer-Akkumulation).
+    let dt = t - lastTimeRef.current;
+    lastTimeRef.current = t;
+    if (!(dt > 0) || dt > 0.15) dt = 0; // Sprünge / Tab-Wechsel ignorieren
+
+    // Tonhöhe mit max. ~30 Hz neu berechnen, dazwischen den letzten Wert halten.
+    const nowMs = performance.now();
+    if (nowMs - lastDetectRef.current >= DETECT_INTERVAL_MS) {
+      lastDetectRef.current = nowMs;
+      let buf = bufRef.current;
+      if (!buf || buf.length !== analyser.fftSize) {
+        buf = new Float32Array(analyser.fftSize);
+        bufRef.current = buf;
+      }
+      analyser.getFloatTimeDomainData(buf);
+      lastPitchRef.current = detectPitch(buf, ctx.sampleRate);
+    }
+    const pitch = lastPitchRef.current;
+
+    // Aktive Note über einen Zeiger finden (Noten sind nach Start sortiert).
+    const notes = song.notes;
+    let idx = noteIdxRef.current;
+    while (idx < notes.length && notes[idx].start + notes[idx].duration < tEval) idx++;
+    noteIdxRef.current = idx;
+    const active =
+      idx < notes.length &&
+      tEval >= notes[idx].start &&
+      tEval <= notes[idx].start + notes[idx].duration
+        ? idx
+        : -1;
 
     let fb = "";
-    if (pitch !== null) {
+    if (pitch !== null && active >= 0 && dt > 0) {
       const m = freqToMidi(pitch);
-      for (let i = 0; i < song.notes.length; i++) {
-        const note = song.notes[i];
-        if (t >= note.start && t <= note.start + note.duration) {
-          const diff = Math.abs(m - note.midi);
-          const tol = DIFFICULTIES[difficulty];
-          if (diff <= tol.perfect) {
-            hitNotesRef.current.add(i);
-            if (note.golden) hitGoldenRef.current.add(i);
-            fb = "Perfect!";
-          } else if (diff <= tol.good) fb = "Good";
-          else fb = "Daneben…";
-          break;
+      const note = notes[active];
+      const dur = Math.max(note.duration, 0.05);
+      const diff = Math.abs(m - note.midi);
+      const tol = DIFFICULTIES[difficulty];
+      if (diff <= tol.perfect) {
+        perfTimeRef.current[active] = Math.min(
+          dur,
+          perfTimeRef.current[active] + dt
+        );
+        fb = "Perfect!";
+      } else if (diff <= tol.good) {
+        goodTimeRef.current[active] = Math.min(
+          dur,
+          goodTimeRef.current[active] + dt
+        );
+        fb = "Good";
+      } else {
+        fb = "Daneben…";
+      }
+
+      // Notenwert: perfekt gesungene Zeit + 0.6 × gut gesungene Zeit.
+      // Damit zählt ein einzelner Ausrutscher nicht als ganzer Treffer und
+      // eine gehaltene Note bringt mehr als ein kurzer Treffer.
+      const perfFrac = Math.min(1, perfTimeRef.current[active] / dur);
+      const goodFrac = Math.min(
+        1 - perfFrac,
+        goodTimeRef.current[active] / dur
+      );
+      const s = perfFrac + GOOD_WEIGHT * goodFrac;
+      const prev = noteScoreRef.current[active];
+      if (s > prev) {
+        noteScoreRef.current[active] = s;
+        pointsRef.current += (s - prev) * (note.golden ? 2 : 1);
+        if (prev < HIT_THRESHOLD && s >= HIT_THRESHOLD) {
+          hitCountRef.current += 1;
+          if (note.golden) goldenHitRef.current += 1;
         }
       }
     }
-    setFeedback(fb);
 
     let line = -1;
     for (let i = 0; i < song.lyrics.length; i++) {
       if (t >= song.lyrics[i].start) line = i;
     }
-    setCurrentLyric(line);
-    setCurrentTime(t);
-    setScore(hitNotesRef.current.size);
-    setGoldenHit(hitGoldenRef.current.size);
 
-    drawCanvas(t, pitch);
+    // React-State nur ~10×/s aktualisieren (vorher 6 setStates pro Frame).
+    if (nowMs - lastPushRef.current >= PUSH_INTERVAL_MS) {
+      lastPushRef.current = nowMs;
+      setCurrentTime(t);
+      setCurrentPitch(pitch);
+      setFeedback(fb);
+      setCurrentLyric(line);
+      setHitCount(hitCountRef.current);
+      setGoldenHit(goldenHitRef.current);
+      setScorePoints(pointsRef.current);
+    }
+
+    drawCanvas(t, pitch, tEval);
 
     if (duration > 0 && t >= duration) {
-      setPhase("done");
+      finish();
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
-  }, [song, duration, drawCanvas, difficulty]);
+  }, [song, duration, drawCanvas, difficulty, finish]);
 
   useEffect(() => {
     if (phase === "running") rafRef.current = requestAnimationFrame(tick);
@@ -288,6 +422,40 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
   }, [monitor, monitorVolume]);
 
+  // Ref spiegeln, damit tick() ohne Re-Creation den aktuellen Versatz liest.
+  useEffect(() => {
+    offsetRef.current = offsetMs;
+  }, [offsetMs]);
+
+  const changeOffset = (v: number) => {
+    const clamped = Math.max(-MAX_OFFSET_MS, Math.min(MAX_OFFSET_MS, v));
+    setOffsetMs(clamped);
+    offsetRef.current = clamped;
+    try {
+      window.localStorage.setItem(OFFSET_KEY, String(clamped));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  if (!hasNotes) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">{song.title}</h1>
+        <p className="text-gray-500">{song.artist}</p>
+        <p className="mt-6 text-gray-600">
+          Für diesen Song sind keine Noten hinterlegt — er kann nicht bewertet werden.
+        </p>
+        <Link
+          href="/"
+          className="mt-6 inline-block rounded-full border border-gray-200 px-6 py-2.5 font-semibold text-gray-700 transition hover:bg-gray-50"
+        >
+          ← Zurück
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-6xl">
       <div className="mb-4 flex items-center justify-between">
@@ -299,9 +467,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           <a href="/settings" className="text-sm text-gray-500 transition hover:text-brand">
             ⚙️ Einstellungen
           </a>
-          <a href="/" className="text-sm text-gray-500 transition hover:text-brand">
+          <Link href="/" className="text-sm text-gray-500 transition hover:text-brand">
             ← Zurück
-          </a>
+          </Link>
         </div>
       </div>
 
@@ -327,7 +495,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         src={instrumental && song.instrumentalUrl ? song.instrumentalUrl : song.audio}
         preload="auto"
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-        onEnded={() => setPhase("done")}
+        onEnded={finish}
       />
 
       {phase === "idle" && (
@@ -413,6 +581,26 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             )}
           </div>
 
+          <div className="mb-5 flex flex-col items-center gap-1">
+            <span className="text-sm font-semibold text-gray-500">
+              Mikrofon-Versatz: {offsetMs > 0 ? "+" : ""}
+              {offsetMs} ms
+            </span>
+            <input
+              type="range"
+              min={-MAX_OFFSET_MS}
+              max={MAX_OFFSET_MS}
+              step={10}
+              value={offsetMs}
+              onChange={(e) => changeOffset(Number(e.target.value))}
+              className="w-64 accent-brand"
+            />
+            <span className="max-w-sm text-xs text-gray-400">
+              Wie viel später dein Mikrofon ankommt als die Musik (z. B. 60 ms bei
+              Bluetooth). Positiv = deine Stimme wird später bewertet.
+            </span>
+          </div>
+
           <button
             onClick={start}
             className="rounded-full bg-brand px-6 py-3 font-semibold text-white transition hover:bg-brand-dark"
@@ -456,7 +644,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   </span>
                 </div>
                 <span className="text-xs text-blue-900/70">
-                  Ton: {currentPitch !== null ? freqToMidi(currentPitch).toFixed(1) : "—"}
+                  Ton: {currentPitch !== null ? midiToNoteName(freqToMidi(currentPitch)) : "—"}
                 </span>
                 {feedback && (
                   <span
@@ -517,7 +705,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             onClick={() => {
               stop();
               setPhase("idle");
-              setScore(0);
+              setHitCount(0);
+              setGoldenHit(0);
+              setScorePoints(0);
+              setCurrentPitch(null);
             }}
             className="mt-4 rounded-full bg-brand px-6 py-2.5 font-semibold text-white transition hover:bg-brand-dark"
           >
