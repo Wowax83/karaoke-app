@@ -1159,7 +1159,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             </div>
           </div>
 
-          {song.instrumentalUrl && (
+          {song.instrumentalUrl ? (
             <div className="mb-5 flex flex-col items-center gap-2">
               <span className="text-sm font-semibold text-gray-500">Begleitung</span>
               <div className="flex gap-2">
@@ -1185,6 +1185,10 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 </button>
               </div>
             </div>
+          ) : (
+            <p className="mb-5 text-center text-sm text-gray-400">
+              Für diesen Song gibt es keine Instrumental-Version — es läuft die Originalaufnahme.
+            </p>
           )}
 
           <div className="mb-5 flex flex-col items-center gap-2">
