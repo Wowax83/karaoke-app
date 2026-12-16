@@ -28,6 +28,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [x] **Zeilenmarker in der ZEIT-Leiste** (Ticks pro Phrase) + „Gesamt"-Zeit
 - [x] **Hintergrundbild (Backdrop/Cover)** wenn kein Video, Video **synchron** zu `audio.currentTime` (Drift-Korrektur, pausiert mit)
 - [ ] **Funken-/Glow-Effekte** bei Perfekt-Serien und goldenen Noten
+- [x] **Eigene-Stimme-Anzeige** (extra): Verlauf der letzten 1,6 s, farbiger Punkt (grün/gelb/rot), gestrichelte Linie zur Zielnote, Notenname im Label
 - [x] **Kamera-/Scroll-Optionen**: Vorausschau automatisch nach Bildschirmbreite (7/9/10 s), Textgröße und Notenlinien ein/aus als Optionen im Start-Screen
 
 ## 3. Modi (Feature-Lücke)

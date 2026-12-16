@@ -236,6 +236,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const rafRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playerRef = useRef<HTMLDivElement | null>(null);
+  // Eigene-Stimme-Anzeige: geglätteter MIDI-Wert + Verlauf der letzten 1,6 s
+  const smoothMidiRef = useRef<number | null>(null);
+  const trailRef = useRef<{ t: number; midi: number; color: string }[]>([]);
   // Analyse-Puffer einmal allokieren (nicht jeden Frame new Float32Array).
   const bufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
   // Scoring-Zustand: pro Note angesammelter Punkte-Anteil (0..1).
@@ -367,6 +370,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       lastDetectRef.current = 0;
       lastPitchRef.current = null;
       lastPushRef.current = 0;
+      smoothMidiRef.current = null;
+      trailRef.current = [];
 
       const audio = audioRef.current;
       setPhase("running");
@@ -744,20 +749,107 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       // Bei Mikrofon-Versatz sitzt der Punkt um genau diesen Versatz neben der
       // Cursor-Linie — auf den Noten, die gerade bewertet werden.
       const dotX = nowX + (tEval - t) * pxPerSec;
-      if (pitch !== null) {
-        const m = freqToMidi(pitch);
-        if (m >= midiMin && m <= midiMax) {
-          c.fillStyle = "#dc2626";
-          c.beginPath();
-          c.arc(dotX, y(m), 7, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = "#fff";
-          c.font = "11px sans-serif";
-          c.fillText(midiToNoteName(m), dotX + 12, y(m) + 4);
+      const tolNow = DIFFICULTIES[difficulty].tol;
+      let activeNote: (typeof song.notes)[number] | null = null;
+      for (let i = 0; i < song.notes.length; i++) {
+        const n = song.notes[i];
+        if (n.start > tEval) break;
+        if (tEval <= n.start + n.duration) {
+          activeNote = n;
+          break;
         }
       }
+
+      let curMidi: number | null = null;
+      let curColor = "#1d4ed8";
+      if (pitch !== null) {
+        const raw = freqToMidi(pitch);
+        // Leichte Glättung, damit der Punkt nicht zappelt.
+        const prevSmooth = smoothMidiRef.current;
+        const m = prevSmooth === null ? raw : prevSmooth * 0.55 + raw * 0.45;
+        smoothMidiRef.current = m;
+        curMidi = m;
+        if (activeNote) {
+          let diff = Math.abs(m - activeNote.midi);
+          if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
+          const rel = diff / tolNow;
+          curColor = rel <= 0.25 ? "#16a34a" : rel <= 1 ? "#eab308" : "#dc2626";
+        }
+        // Verlauf der letzten ~1,6 s sammeln
+        const trail = trailRef.current;
+        trail.push({ t, midi: m, color: curColor });
+        while (trail.length && trail[0].t < t - 1.6) trail.shift();
+      } else {
+        smoothMidiRef.current = null;
+        trailRef.current.length = 0;
+      }
+
+      // Verlauf als Linie (ältere Abschnitte blasser) — zeigt, wohin die Stimme lief.
+      const trail = trailRef.current;
+      if (trail.length > 1) {
+        c.lineWidth = 4;
+        c.lineCap = "round";
+        for (let i = 1; i < trail.length; i++) {
+          const a = trail[i - 1];
+          const b = trail[i];
+          if (Math.abs(b.t - a.t) > 0.4) continue; // Sprünge nicht verbinden
+          const age = Math.max(0, (t - b.t) / 1.6);
+          c.globalAlpha = 0.9 * (1 - age * 0.8);
+          c.strokeStyle = b.color;
+          c.beginPath();
+          c.moveTo(nowX + (a.t - t) * pxPerSec, y(a.midi));
+          c.lineTo(nowX + (b.t - t) * pxPerSec, y(b.midi));
+          c.stroke();
+        }
+        c.globalAlpha = 1;
+        c.lineCap = "butt";
+      }
+
+      if (curMidi !== null && curMidi >= midiMin && curMidi <= midiMax) {
+        const py = y(curMidi);
+        // Abstand zur Zielnote: gestrichelte Linie in der Trefferfarbe
+        if (activeNote) {
+          const ny = y(activeNote.midi);
+          if (Math.abs(py - ny) > 1) {
+            c.save();
+            c.setLineDash([4, 4]);
+            c.strokeStyle = curColor;
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(dotX, ny);
+            c.lineTo(dotX, py);
+            c.stroke();
+            c.restore();
+          }
+        }
+        // Punkt mit weißem Ring
+        c.beginPath();
+        c.arc(dotX, py, 10, 0, Math.PI * 2);
+        c.fillStyle = "rgba(255,255,255,0.9)";
+        c.fill();
+        c.beginPath();
+        c.arc(dotX, py, 7, 0, Math.PI * 2);
+        c.fillStyle = curColor;
+        c.fill();
+        // Notenname als kleines Label mit hellem Hintergrund
+        const label = midiToNoteName(curMidi);
+        c.font = "bold 11px sans-serif";
+        const tw = c.measureText(label).width;
+        const lx = Math.min(dotX + 14, W - padR - tw - 10);
+        const ly = Math.max(padT + 6, Math.min(py - 8, padT + plotH - 20));
+        c.fillStyle = "rgba(255,255,255,0.85)";
+        if (typeof c.roundRect === "function") {
+          c.beginPath();
+          c.roundRect(lx - 3, ly - 2, tw + 8, 16, 4);
+          c.fill();
+        } else {
+          c.fillRect(lx - 3, ly - 2, tw + 8, 16);
+        }
+        c.fillStyle = "#1f2937";
+        c.fillText(label, lx + 1, ly + 10);
+      }
     },
-    [song, midiMin, midiMax, difficulty, showLines]
+    [song, midiMin, midiMax, difficulty, showLines, octaveTolerant]
   );
 
   const tick = useCallback(() => {
