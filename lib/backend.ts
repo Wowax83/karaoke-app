@@ -45,11 +45,15 @@ function toFullUrl<
   };
 }
 
-export async function fetchSongs(q?: string): Promise<BackendSong[]> {
+export async function fetchSongs(
+  q?: string,
+  opts?: { karaoke?: boolean }
+): Promise<BackendSong[]> {
   if (!BACKEND_URL) return [];
   try {
     const url = new URL(`${BACKEND_URL}/api/songs`);
     if (q) url.searchParams.set("q", q);
+    if (opts?.karaoke) url.searchParams.set("karaoke", "1");
     const res = await fetch(url.toString(), {
       headers: { "X-Api-Key": BACKEND_KEY },
       cache: "no-store",

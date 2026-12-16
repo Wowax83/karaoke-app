@@ -13,7 +13,7 @@ export default function Home() {
     let cancelled = false;
     setLoading(true);
     const t = setTimeout(() => {
-      fetchSongs(query || undefined).then((s) => {
+      fetchSongs(query || undefined, { karaoke: true }).then((s) => {
         if (!cancelled) {
           setSongs(s);
           setLoading(false);
@@ -74,7 +74,7 @@ export default function Home() {
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {songs.filter((s) => s.karaoke).map((s) => (
+            {songs.map((s) => (
               <a
                 key={s.id}
                 href={`/karaoke/${s.id}`}
