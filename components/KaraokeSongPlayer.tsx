@@ -181,6 +181,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [currentPitch, setCurrentPitch] = useState<number | null>(null);
   const [hitCount, setHitCount] = useState(0);
   const [goldenHit, setGoldenHit] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [maxStreak, setMaxStreak] = useState(0);
   const [scorePoints, setScorePoints] = useState(0);
   const [currentLyric, setCurrentLyric] = useState(-1);
   const [feedback, setFeedback] = useState("");
@@ -236,6 +238,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const pointsRef = useRef(0);
   const hitCountRef = useRef(0);
   const goldenHitRef = useRef(0);
+  const streakRef = useRef(0);
+  const maxStreakRef = useRef(0);
   const goldenBonusRef = useRef(0);
   const phraseBonusRef = useRef(0);
   const phraseIdxRef = useRef(0);
@@ -348,6 +352,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       pointsRef.current = 0;
       hitCountRef.current = 0;
       goldenHitRef.current = 0;
+      streakRef.current = 0;
+      maxStreakRef.current = 0;
       goldenBonusRef.current = 0;
       phraseBonusRef.current = 0;
       phraseIdxRef.current = 0;
@@ -363,6 +369,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setCurrentPitch(null);
       setHitCount(0);
       setGoldenHit(0);
+      setStreak(0);
+      setMaxStreak(0);
       setScorePoints(0);
       setCurrentLyric(-1);
       setFeedback("");
@@ -760,7 +768,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     // Aktive Note über einen Zeiger finden (Noten sind nach Start sortiert).
     const notes = song.notes;
     let idx = noteIdxRef.current;
-    while (idx < notes.length && notes[idx].start + notes[idx].duration < tEval) idx++;
+    while (idx < notes.length && notes[idx].start + notes[idx].duration < tEval) {
+      // Abgelaufene Note: Serie („Perfekt“-Kette) fortschreiben.
+      const sEnd = noteScoreRef.current[idx] ?? 0;
+      if (sEnd >= 0.9) {
+        streakRef.current += 1;
+        if (streakRef.current > maxStreakRef.current) maxStreakRef.current = streakRef.current;
+      } else if (sEnd < HIT_THRESHOLD) {
+        streakRef.current = 0;
+      }
+      idx++;
+    }
     noteIdxRef.current = idx;
     const active =
       idx < notes.length &&
@@ -825,6 +843,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       );
       setHitCount(hitCountRef.current);
       setGoldenHit(goldenHitRef.current);
+      setStreak(streakRef.current);
+      setMaxStreak(maxStreakRef.current);
       setScorePoints(pointsRef.current);
     }
 
@@ -1163,6 +1183,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 <span className="text-xs text-blue-900/70">
                   Ton: {currentPitch !== null ? midiToNoteName(freqToMidi(currentPitch)) : "—"}
                 </span>
+                {streak >= 2 && (
+                  <span
+                    key={streak}
+                    className="animate-[feedback-pop_180ms_ease-out] rounded-full bg-gradient-to-b from-orange-400 to-red-500 px-3 py-1 text-sm font-bold text-white shadow"
+                  >
+                    🔥 {streak}x
+                  </span>
+                )}
                 {feedback && (
                   <span
                     key={feedback}
@@ -1291,6 +1319,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           )}
           <p className="mt-2 text-gray-600">
             {hitCount} von {totalNotes} Noten getroffen · {goldenHit} goldene · {percent} %
+            {maxStreak >= 2 && <> · 🔥 Serie {maxStreak}</>}
           </p>
           {breakdown.rank && (
             <p className="mt-1 font-bold text-gray-800">Rang: {breakdown.rank}</p>

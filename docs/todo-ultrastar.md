@@ -16,7 +16,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [x] **Rang/Note** zum Score: Nichtskönner, Amateur, Möchtegern, Fortgeschritten, Sternchen, Hit-Künstler, Superstar, UltraStar
 - [x] **Top-10-Highscoreliste** pro Song+Schwierigkeit mit Spielernamen (localStorage, Namenseingabe im Ergebnis)
 - [ ] **Freestyle-Noten** (`F` im UltraStar-Format): kein Scoring, keine Notenbalken, Text kursiv; Rap-Golden (`G`) analog
-- [ ] **Streak/Combo-Anzeige** (aufeinanderfolgende Perfekt-Noten) — USDX zeigt Sterne/Funken bei Serien
+- [x] **Streak/Combo-Anzeige** (aufeinanderfolgende Perfekt-Noten): „🔥 Nx" im Player, längste Serie im Ergebnis
 
 ## 2. Optik Sing-Screen (USDX-Look)
 - [x] **Noten füllen sich während des Singens**: Balken füllt sich von links in Trefferfarbe (aktuell nur Farbwechsel grün ≥ 50 % → beides)
