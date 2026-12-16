@@ -22,13 +22,13 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [x] **Noten füllen sich während des Singens**: Balken füllt sich von links in Trefferfarbe (aktuell nur Farbwechsel grün ≥ 50 % → beides)
 - [x] **Notenhöhe/Breite je Schwierigkeit**: USDX zeichnet auf „Schwer" deutlich dünnere Noten (Trefferfenster sichtbar machen)
 - [x] **Notenlinien/Tonleiter** + Taktstriche (Beat-/Measure-Linien) im Highway
-- [ ] **Spielerkennzeichnung** (P1/Name in Spielerfarbe, eigenes Score-Feld mit Rahmenfarbe, z. B. blau/rot)
+- [ ] **Spielerkennzeichnung** (P1/Name in Spielerfarbe, eigenes Score-Feld mit Rahmenfarbe) — P1-Badge vorhanden, Name/Mehrspieler folgt mit Duett
 - [x] **Popup-Animation** neben dem Score („Perfekt!" skaliert ein) statt statischem Pill
 - [x] **Silben-Highlight** in der aktiven Textzeile: getroffene Silben grün, aktuelle füllt sich von links, verpasste grau
 - [x] **Zeilenmarker in der ZEIT-Leiste** (Ticks pro Phrase) + „Gesamt"-Zeit
 - [x] **Hintergrundbild (Backdrop/Cover)** wenn kein Video, Video **synchron** zu `audio.currentTime` (Drift-Korrektur, pausiert mit)
 - [ ] **Funken-/Glow-Effekte** bei Perfekt-Serien und goldenen Noten
-- [ ] **Kamera-/Scroll-Optionen**: Vorausschauzeit, Textgröße, Notenlinien ein/aus (USDX: Optionen „Notenlinien", Textgröße)
+- [x] **Kamera-/Scroll-Optionen**: Vorausschau automatisch nach Bildschirmbreite (7/9/10 s), Textgröße und Notenlinien ein/aus als Optionen im Start-Screen
 
 ## 3. Modi (Feature-Lücke)
 - [ ] **Duett**: zwei Spuren (P1/P2), getrennte Lyrics (`DUETSINGERP1/P2`), getrennte Scores

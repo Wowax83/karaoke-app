@@ -112,6 +112,8 @@ const PUSH_INTERVAL_MS = 100;
 // Vorlauf vor dem ersten Ton (Countdown 3-2-1).
 const COUNTDOWN_STEP_MS = 800;
 const OCTAVE_KEY = "karaoke.octaveTolerant";
+const LINES_KEY = "karaoke.noteLines";
+const BIGTEXT_KEY = "karaoke.bigText";
 
 function readStorage(key: string): string | null {
   try {
@@ -221,6 +223,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const [octaveTolerant, setOctaveTolerant] = useState<boolean>(
     () => readStorage(OCTAVE_KEY) === "1"
   );
+  const [showLines, setShowLines] = useState<boolean>(() => readStorage(LINES_KEY) !== "0");
+  const [bigText, setBigText] = useState<boolean>(() => readStorage(BIGTEXT_KEY) === "1");
 
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -659,23 +663,25 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       c.clearRect(0, 0, W, H);
 
       // Tonleiter-Linien (jede Halbtonstufe, C betont) und Taktstriche (Sekunden, 4er betont)
-      c.lineWidth = 1;
-      for (let m = Math.ceil(midiMin); m <= Math.floor(midiMax); m++) {
-        const gy = Math.round(y(m)) + 0.5;
-        c.strokeStyle = m % 12 === 0 ? "rgba(30,41,59,0.18)" : "rgba(30,41,59,0.07)";
-        c.beginPath();
-        c.moveTo(padL, gy);
-        c.lineTo(W - padR, gy);
-        c.stroke();
-      }
-      for (let s = Math.floor(t - 1); s <= Math.ceil(t + lookahead); s++) {
-        const gx = Math.round(nowX + (s - t) * pxPerSec) + 0.5;
-        if (gx < padL || gx > W - padR) continue;
-        c.strokeStyle = s % 4 === 0 ? "rgba(30,41,59,0.16)" : "rgba(30,41,59,0.06)";
-        c.beginPath();
-        c.moveTo(gx, padT);
-        c.lineTo(gx, padT + plotH);
-        c.stroke();
+      if (showLines) {
+        c.lineWidth = 1;
+        for (let m = Math.ceil(midiMin); m <= Math.floor(midiMax); m++) {
+          const gy = Math.round(y(m)) + 0.5;
+          c.strokeStyle = m % 12 === 0 ? "rgba(30,41,59,0.18)" : "rgba(30,41,59,0.07)";
+          c.beginPath();
+          c.moveTo(padL, gy);
+          c.lineTo(W - padR, gy);
+          c.stroke();
+        }
+        for (let s = Math.floor(t - 1); s <= Math.ceil(t + lookahead); s++) {
+          const gx = Math.round(nowX + (s - t) * pxPerSec) + 0.5;
+          if (gx < padL || gx > W - padR) continue;
+          c.strokeStyle = s % 4 === 0 ? "rgba(30,41,59,0.16)" : "rgba(30,41,59,0.06)";
+          c.beginPath();
+          c.moveTo(gx, padT);
+          c.lineTo(gx, padT + plotH);
+          c.stroke();
+        }
       }
 
       song.notes.forEach((note, i) => {
@@ -751,7 +757,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         }
       }
     },
-    [song, midiMin, midiMax, difficulty]
+    [song, midiMin, midiMax, difficulty, showLines]
   );
 
   const tick = useCallback(() => {
@@ -1148,6 +1154,34 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               />
               Oktav-Toleranz (eine Oktave tiefer zählt auch)
             </label>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+              <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+                <input
+                  type="checkbox"
+                  checked={showLines}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setShowLines(v);
+                    writeStorage(LINES_KEY, v ? "1" : "0");
+                  }}
+                  className="h-4 w-4 accent-brand"
+                />
+                Notenlinien &amp; Taktstriche
+              </label>
+              <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
+                <input
+                  type="checkbox"
+                  checked={bigText}
+                  onChange={(e) => {
+                    const v = e.target.checked;
+                    setBigText(v);
+                    writeStorage(BIGTEXT_KEY, v ? "1" : "0");
+                  }}
+                  className="h-4 w-4 accent-brand"
+                />
+                Großer Liedtext
+              </label>
+            </div>
             {best > 0 && (
               <span className="text-sm text-gray-500">
                 🏆 Bestwert ({DIFFICULTIES[difficulty].label}):{" "}
@@ -1212,6 +1246,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                 <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
               <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
+                <span className="rounded bg-blue-900/15 px-2 py-0.5 text-[11px] font-black tracking-widest text-blue-900">
+                  P1
+                </span>
                 <div className="w-full rounded-lg border-2 border-red-900 bg-gradient-to-b from-red-500 to-red-700 py-2 text-center shadow-md">
                   <span className="font-mono text-lg font-bold tracking-wider text-white sm:text-xl">
                     {String(finalScore).padStart(5, "0")}
@@ -1256,7 +1293,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   // Ohne Silben-Noten: ganzen Zeilentext zeigen (wie bisher).
                   if (!usable) {
                     return (
-                      <p className="text-2xl font-bold leading-tight text-gray-900 sm:text-4xl">
+                      <p
+                        className={`${
+                          bigText ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
+                        } font-bold leading-tight text-gray-900`}
+                      >
                         {song.lyrics[currentLyric].text}
                       </p>
                     );
@@ -1264,7 +1305,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   // Silben-Highlight: grün = getroffen, aktiv = füllt sich von links,
                   // grau = verpasst, dunkel = noch nicht dran.
                   return (
-                    <p className="text-2xl font-bold leading-tight sm:text-4xl">
+                    <p
+                      className={`${
+                        bigText ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
+                      } font-bold leading-tight`}
+                    >
                       {idxs.map((i, k) => {
                         const n = song.notes[i];
                         const s = Math.max(0, Math.min(1, syllScores[k] ?? 0));
