@@ -147,8 +147,8 @@ export default function Home() {
         </div>
       )}
 
-      <footer className="mx-auto max-w-5xl px-4 py-8 text-center text-sm text-gray-400">
-        UltraSing — Karaoke im Browser. Inspiriert von UltraStar Deluxe.
+      <footer className="mx-auto max-w-5xl px-4 py-6 text-center text-xs text-gray-400">
+        UltraSing — Karaoke im Browser · mit <span className="text-rose-500">♥</span> gemacht
       </footer>
     </div>
   );
