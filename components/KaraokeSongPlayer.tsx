@@ -629,6 +629,23 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     setCurrentLyric(-1);
   }, [stop]);
 
+  // Neustart aus dem Pause-Menü: alles stoppen und frisch starten.
+  const restart = useCallback(() => {
+    recDiscardRef.current = true;
+    stop();
+    setPaused(false);
+    setFeedback("");
+    setCurrentPitch(null);
+    setHitCount(0);
+    setGoldenHit(0);
+    setScorePoints(0);
+    setCurrentLyric(-1);
+    setCurrentTime(0);
+    window.setTimeout(() => {
+      void start();
+    }, 120);
+  }, [start, stop]);
+
   // Vollbild für den Player-Bereich (Desktop F, mobil Button in der ZEIT-Leiste).
   const toggleFullscreen = useCallback(() => {
     try {
@@ -1427,6 +1444,39 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               <span className="text-8xl font-black text-white drop-shadow-lg">
                 {countdown}
               </span>
+            </div>
+          )}
+          {paused && phase === "running" && countdown === 0 && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-xs rounded-2xl bg-white p-6 text-center shadow-2xl">
+                <p className="mb-1 text-xl font-bold text-gray-900">Pause</p>
+                <p className="mb-5 text-sm text-gray-500">
+                  {song.title} · {song.artist}
+                </p>
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={togglePause}
+                    className="w-full rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+                  >
+                    ▶ Weiter
+                  </button>
+                  <button
+                    onClick={restart}
+                    className="w-full rounded-full bg-gray-100 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
+                  >
+                    ↻ Neustart
+                  </button>
+                  <button
+                    onClick={abort}
+                    className="w-full rounded-full bg-red-50 px-5 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-100"
+                  >
+                    ⏹ Beenden
+                  </button>
+                </div>
+                <p className="mt-4 text-xs text-gray-400">
+                  Leertaste = Weiter · Esc = Beenden
+                </p>
+              </div>
             </div>
           )}
           <div className="relative">

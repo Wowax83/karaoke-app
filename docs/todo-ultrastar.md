@@ -38,7 +38,7 @@ Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freesty
 - [ ] **Party-Modus**: Runden, Teams, Mini-Spiele (USDX-Lua-Modi, z. B. „Balken halten")
 - [ ] **Jukebox-Modus** (nur hören, keine Wertung)
 - [ ] **Playlist / Song-Queue** + „Zufälliger Song" (USDX-Taste R)
-- [ ] **Pause-Menü** (Overlay: Weiter / Neustart / Beenden) statt nur Button-Leiste
+- [x] **Pause-Menü** (Overlay: Weiter / Neustart / Beenden, Leertaste/Esc-Hinweis) + Button-Leiste
 
 ## 4. Song-Auswahl
 - [ ] **Cover-Grid** mit Metadaten-Panel (Dauer, BPM, Notenanzahl, goldene Noten, Duett-/Medley-Kennzeichnung)
