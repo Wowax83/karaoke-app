@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SONGS, songDuration } from "@/lib/songs";
 import { fetchSongs, type BackendSong } from "@/lib/backend";
 import PlayerSetup from "@/components/PlayerSetup";
 
@@ -35,8 +34,8 @@ export default function Home() {
           Karaoke im Browser
         </h1>
         <p className="mx-auto mt-4 max-w-xl text-lg text-gray-500">
-          Singe deine eigene Musik mit, reduziere die Stimme und sammle bei den
-          Übungs-Songs Punkte — ganz ohne Download, direkt im Browser.
+          Singe deine eigene Musik mit, entferne den Gesang und sammle Punkte —
+          ganz ohne Download, direkt im Browser.
         </p>
         <div className="mt-8 flex items-center justify-center gap-3">
           <a
@@ -121,41 +120,6 @@ export default function Home() {
         )}
       </section>
 
-      {/* Übungs-Songs (Demo mit Noten + Scoring) */}
-      <section className="mx-auto max-w-5xl px-4 pb-16">
-        <h2 className="mb-4 text-xl font-semibold text-gray-800">
-          Übungs-Songs (mit Punktewertung)
-        </h2>
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {SONGS.map((song) => (
-            <a
-              key={song.id}
-              href={`/sing/${song.id}`}
-              className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
-            >
-              <div
-                className="flex h-28 items-end p-4"
-                style={{ background: song.color }}
-              >
-                <span className="text-2xl font-bold text-white drop-shadow">
-                  {song.title}
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-4">
-                <div>
-                  <p className="font-semibold text-gray-800">{song.title}</p>
-                  <p className="text-sm text-gray-500">{song.artist}</p>
-                </div>
-                <div className="text-right text-xs text-gray-400">
-                  <p>{song.notes.length} Noten</p>
-                  <p>{songDuration(song).toFixed(0)} s</p>
-                </div>
-              </div>
-            </a>
-          ))}
-        </div>
-      </section>
-
       {/* About */}
       <section id="about" className="border-t border-gray-100 bg-gray-50">
         <div className="mx-auto max-w-5xl px-4 py-14">
@@ -174,7 +138,7 @@ export default function Home() {
               },
               {
                 t: "Punktewertung",
-                d: "Bei den Übungs-Songs erkennt die App deine Tonhöhe und zählt Punkte.",
+                d: "Bei jedem Song erkennt die App deine Tonhöhe und zählt Punkte.",
               },
             ].map((f) => (
               <div key={f.t} className="rounded-2xl border border-gray-100 bg-white p-5">
