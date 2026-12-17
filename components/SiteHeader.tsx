@@ -25,7 +25,10 @@ function MicLogo({ className, light = false }: { className?: string; light?: boo
 export default function SiteHeader() {
   const pathname = usePathname();
 
-  if (pathname === "/") {
+  // Hero-Seiten mit Farbverlauf: Kopfzeile transparent in Weiss
+  const overlay = pathname === "/" || pathname === "/singen" || pathname === "/einstellungen";
+
+  if (overlay) {
     return (
       <header className="absolute inset-x-0 top-0 z-50">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4">
@@ -37,7 +40,7 @@ export default function SiteHeader() {
             UltraSing
           </a>
           <nav className="ml-auto flex items-center gap-5 text-sm text-white/85 sm:gap-6">
-            <a href="/#music" className="transition-colors hover:text-white">
+            <a href="/singen" className="transition-colors hover:text-white">
               Songs
             </a>
             <a href="/#about" className="transition-colors hover:text-white">
@@ -60,7 +63,7 @@ export default function SiteHeader() {
           UltraSing
         </a>
         <nav className="ml-auto flex items-center gap-6 text-sm text-gray-500">
-          <a href="/" className="transition-colors hover:text-brand">
+          <a href="/singen" className="transition-colors hover:text-brand">
             Songs
           </a>
           <a href="/#about" className="transition-colors hover:text-brand">

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { fetchSongs, type BackendSong } from "@/lib/backend";
+import { fetchSongs } from "@/lib/backend";
 import PlayerSetup from "@/components/PlayerSetup";
 
 // Schwebende Noten im Hero (Position/Größe/Tempo leicht unterschiedlich).
@@ -17,33 +17,22 @@ const NOTES = [
 
 export default function Home() {
   const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [songs, setSongs] = useState<BackendSong[]>([]);
-  const [loading, setLoading] = useState(true);
   const [partyOpen, setPartyOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const t = setTimeout(() => {
-      fetchSongs(query || undefined, { karaoke: true }).then((s) => {
-        if (!cancelled) {
-          setSongs(s);
-          setLoading(false);
-        }
-      });
-    }, 300);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [query]);
-
-  const randomSong = () => {
-    if (!songs.length) return;
-    const s = songs[Math.floor(Math.random() * songs.length)];
-    setPartyOpen(false);
-    router.push(`/karaoke/${s.id}`);
+  // "Zufälliger Song": Songliste erst bei Bedarf holen (die Auswahl lebt auf /singen).
+  const randomSong = async () => {
+    if (picking) return;
+    setPicking(true);
+    try {
+      const list = await fetchSongs(undefined, { karaoke: true });
+      if (!list.length) return;
+      const s = list[Math.floor(Math.random() * list.length)];
+      setPartyOpen(false);
+      router.push(`/karaoke/${s.id}`);
+    } finally {
+      setPicking(false);
+    }
   };
 
   return (
@@ -105,7 +94,7 @@ export default function Home() {
           aria-label="Hauptmenü"
           className="relative z-10 mx-auto flex flex-wrap items-center justify-center gap-3 sm:gap-5"
         >
-          <a href="#music" className="hero-btn">
+          <a href="/singen" className="hero-btn">
             Singen
           </a>
           <button type="button" onClick={() => setPartyOpen(true)} className="hero-btn">
@@ -142,10 +131,10 @@ export default function Home() {
               <button
                 type="button"
                 onClick={randomSong}
-                disabled={!songs.length}
-                className="flex-1 rounded-full bg-brand px-4 py-3 font-semibold text-white transition hover:bg-brand-dark disabled:opacity-40"
+                disabled={picking}
+                className="flex-1 rounded-full bg-brand px-4 py-3 font-semibold text-white transition hover:bg-brand-dark disabled:opacity-60"
               >
-                🎲 Zufälliger Song
+                {picking ? "Lädt…" : "🎲 Zufälliger Song"}
               </button>
               <button
                 type="button"
@@ -176,54 +165,6 @@ export default function Home() {
           </a>
         </div>
         <PlayerSetup />
-      </section>
-
-      {/* Deine Musik (vom Server) */}
-      <section id="music" className="mx-auto max-w-5xl px-4 pb-10">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-xl font-semibold text-gray-800">Deine Musik</h2>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Suchen (Titel, Künstler, Album)…"
-            className="w-full rounded-full border border-gray-200 px-4 py-2 text-sm focus:border-brand focus:outline-none sm:w-80"
-          />
-        </div>
-
-        {loading ? (
-          <p className="py-8 text-center text-gray-400">Lädt Songs…</p>
-        ) : songs.length === 0 ? (
-          <p className="py-8 text-center text-gray-400">
-            Keine Songs gefunden{query ? ` für „${query}"` : ""}.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {songs.map((s) => (
-              <a
-                key={s.id}
-                href={`/karaoke/${s.id}`}
-                className="group flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-              >
-                {s.coverUrl ? (
-                  <img
-                    src={s.coverUrl}
-                    alt={s.title}
-                    className="h-12 w-12 shrink-0 rounded-md object-cover"
-                  />
-                ) : (
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
-                    ♪
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-gray-800">{s.title}</p>
-                  <p className="truncate text-sm text-gray-500">{s.artist}</p>
-                </div>
-              </a>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* About */}
