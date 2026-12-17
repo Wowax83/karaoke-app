@@ -43,9 +43,6 @@ export default function SiteHeader() {
             <a href="/singen" className="transition-colors hover:text-white">
               Songs
             </a>
-            <a href="/#about" className="transition-colors hover:text-white">
-              Über
-            </a>
             <a href="/einstellungen" className="transition-colors hover:text-white">
               Einstellungen
             </a>
@@ -65,9 +62,6 @@ export default function SiteHeader() {
         <nav className="ml-auto flex items-center gap-6 text-sm text-gray-500">
           <a href="/singen" className="transition-colors hover:text-brand">
             Songs
-          </a>
-          <a href="/#about" className="transition-colors hover:text-brand">
-            Über
           </a>
           <a href="/einstellungen" className="transition-colors hover:text-brand">
             Einstellungen

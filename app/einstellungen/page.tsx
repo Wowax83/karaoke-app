@@ -59,7 +59,7 @@ export default function SettingsPage() {
         ) : (
           <>
             <div className="space-y-5">
-              <section className="rounded-3xl bg-white/95 p-5 shadow-xl sm:p-7">
+              <section id="spieler" className="rounded-3xl bg-white/95 p-5 shadow-xl sm:p-7">
                 <h2 className="mb-1 text-lg font-semibold text-gray-800">Spieler</h2>
                 <p className="mb-3 text-sm text-gray-500">
                   Name und Farbe wie im UltraStar-Startbildschirm (bis zu 6 Spieler). Der erste

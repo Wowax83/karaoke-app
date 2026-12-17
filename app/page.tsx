@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchSongs } from "@/lib/backend";
-import PlayerSetup from "@/components/PlayerSetup";
 
 // Schwebende Noten im Hero (Position/Größe/Tempo leicht unterschiedlich).
 const NOTES = [
@@ -103,7 +102,7 @@ export default function Home() {
           <a href="/einstellungen" className="hero-btn">
             Optionen
           </a>
-          <a href="#spieler" className="hero-btn">
+          <a href="/einstellungen#spieler" className="hero-btn">
             Profile
           </a>
         </nav>
@@ -147,55 +146,6 @@ export default function Home() {
           </div>
         </div>
       )}
-
-      {/* Spieler (wie im UltraStar-Startbildschirm) */}
-      <section id="spieler" className="mx-auto max-w-5xl px-4 pt-12 pb-12">
-        <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-800">Spieler</h2>
-            <p className="text-sm text-gray-500">
-              Wer singt? Name und Farbe einstellen — der erste Spieler ist der Sänger.
-            </p>
-          </div>
-          <a
-            href="/einstellungen"
-            className="self-start text-sm font-semibold text-brand transition hover:text-brand-dark sm:self-auto"
-          >
-            ⚙️ Alle Einstellungen
-          </a>
-        </div>
-        <PlayerSetup />
-      </section>
-
-      {/* About */}
-      <section id="about" className="border-t border-gray-100 bg-gray-50">
-        <div className="mx-auto max-w-5xl px-4 py-14">
-          <h2 className="mb-4 text-xl font-semibold text-gray-800">
-            Wie es funktioniert
-          </h2>
-          <div className="grid gap-6 sm:grid-cols-3">
-            {[
-              {
-                t: "Stimme reduzieren",
-                d: "Entferne per Filter den Gesang aus deinen Songs und sing selbst mit.",
-              },
-              {
-                t: "Eigene Musik",
-                d: "Spiele deine Songs vom Server ab, mit Album-Cover als Hintergrund.",
-              },
-              {
-                t: "Punktewertung",
-                d: "Bei jedem Song erkennt die App deine Tonhöhe und zählt Punkte.",
-              },
-            ].map((f) => (
-              <div key={f.t} className="rounded-2xl border border-gray-100 bg-white p-5">
-                <p className="font-semibold text-gray-800">{f.t}</p>
-                <p className="mt-2 text-sm text-gray-500">{f.d}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       <footer className="mx-auto max-w-5xl px-4 py-8 text-center text-sm text-gray-400">
         UltraSing — Karaoke im Browser. Inspiriert von UltraStar Deluxe.
