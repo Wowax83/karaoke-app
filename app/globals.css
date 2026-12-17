@@ -55,3 +55,33 @@ body {
 :fullscreen {
   background: #0f172a;
 }
+
+/* Vollbild: Player-Bereich fuellt den Bildschirm, der Noten-Highway waechst mit.
+   Die Canvas-Hoehe selbst setzt der ResizeObserver (KaraokeSongPlayer.tsx). */
+.karaoke-shell:fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  border-width: 0;
+}
+
+.karaoke-shell:fullscreen .karaoke-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.karaoke-shell:fullscreen .karaoke-highway {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.karaoke-shell:fullscreen .karaoke-canvas-col {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}

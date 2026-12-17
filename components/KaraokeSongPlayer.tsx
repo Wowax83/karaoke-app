@@ -1110,7 +1110,21 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const w = parent.clientWidth;
       const dpr = window.devicePixelRatio || 1;
       // Flacher auf dem Handy, mittlere Höhe auf Tablets, hoch auf dem Desktop.
-      const h = w < 640 ? 300 : w < 900 ? 460 : 620;
+      let h = w < 640 ? 300 : w < 900 ? 460 : 620;
+      // Im Vollbild den Highway über die ganze freie Höhe ziehen
+      // (die Zeile .karaoke-highway ist dort flex-1, ihr clientHeight ist die
+      // verfügbare Höhe; Padding abziehen, sonst läuft der Inhalt über).
+      if (document.fullscreenElement) {
+        const row = parent.closest(".karaoke-highway") as HTMLElement | null;
+        if (row) {
+          const cs = window.getComputedStyle(row);
+          const avail =
+            row.clientHeight -
+            parseFloat(cs.paddingTop || "0") -
+            parseFloat(cs.paddingBottom || "0");
+          if (avail > 200) h = Math.round(avail);
+        }
+      }
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = "100%";
@@ -1119,7 +1133,16 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     resize();
     const ro = new ResizeObserver(resize);
     if (canvas.parentElement) ro.observe(canvas.parentElement);
-    return () => ro.disconnect();
+    // Beim Wechsel ins/vom Vollbild erst nach dem Layout neu messen.
+    const onFullscreen = () => {
+      resize();
+      requestAnimationFrame(resize);
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => {
+      ro.disconnect();
+      document.removeEventListener("fullscreenchange", onFullscreen);
+    };
   }, [phase]);
 
   useEffect(
@@ -1410,7 +1433,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       {(phase === "running" || phase === "done") && (
         <div
           ref={playerRef}
-          className="relative touch-manipulation select-none overflow-hidden rounded-2xl border border-blue-200"
+          className="karaoke-shell relative touch-manipulation select-none overflow-hidden rounded-2xl border border-blue-200"
           style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
         >
           {song.videoUrl ? (
@@ -1479,9 +1502,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               </div>
             </div>
           )}
-          <div className="relative">
-            <div className="flex items-center gap-2 px-2 pb-3 pt-4 sm:gap-3 sm:px-4 sm:pb-4 sm:pt-6">
-              <div className="min-w-0 flex-1">
+          <div className="karaoke-content relative">
+            <div className="karaoke-highway flex items-center gap-2 px-2 pb-3 pt-4 sm:gap-3 sm:px-4 sm:pb-4 sm:pt-6">
+              <div className="karaoke-canvas-col min-w-0 flex-1">
                 <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
               <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
