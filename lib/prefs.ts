@@ -24,6 +24,7 @@ export const PREF_KEYS = {
   noteLines: "karaoke.noteLines",
   bigText: "karaoke.bigText",
   offset: "karaoke.offsetMs",
+  mic: "karaoke.micId",
 } as const;
 
 function safeGet(key: string): string | null {

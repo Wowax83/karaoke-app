@@ -198,6 +198,28 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     const d = prefGet(PREF_KEYS.difficulty);
     return d === "easy" || d === "hard" ? d : "medium";
   });
+  // Mikrofon-Auswahl: Geräte-Liste + gewählte deviceId (localStorage).
+  const [micId, setMicId] = useState<string>(() => prefGet(PREF_KEYS.mic) ?? "");
+  const [audioInputs, setAudioInputs] = useState<{ id: string; label: string }[]>([]);
+  const refreshAudioInputs = useCallback(async () => {
+    try {
+      const ds = await navigator.mediaDevices.enumerateDevices();
+      setAudioInputs(
+        ds
+          .filter((d) => d.kind === "audioinput" && d.deviceId)
+          .map((d, i) => ({ id: d.deviceId, label: d.label || `Mikrofon ${i + 1}` }))
+      );
+    } catch {
+      /* enumerateDevices nicht verfügbar */
+    }
+  }, []);
+  useEffect(() => {
+    void refreshAudioInputs();
+  }, [refreshAudioInputs]);
+  const chooseMic = useCallback((id: string) => {
+    setMicId(id);
+    prefSet(PREF_KEYS.mic, id);
+  }, []);
   // Spielerprofil (Name + Farbe) aus den Einstellungen — erst nach Mount, SSR-sicher.
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   useEffect(() => {
@@ -340,8 +362,16 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
     void ctx.resume().catch(() => {});
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream = await navigator.mediaDevices.getUserMedia(
+        micId ? { audio: { deviceId: { exact: micId } } } : { audio: true }
+      ).catch(async (e) => {
+        // Gewähltes Mikrofon verschwunden/umbenannt → Standardgerät versuchen.
+        if (!micId) throw e;
+        return navigator.mediaDevices.getUserMedia({ audio: true });
+      });
       streamRef.current = stream;
+      // Labels der Geräte kommen erst nach erteilter Berechtigung → Liste neu laden.
+      void refreshAudioInputs();
       await ctx.resume().catch(() => {});
       if (!recDestRef.current) {
         recDestRef.current = ctx.createMediaStreamDestination();
@@ -509,7 +539,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     } catch {
       setError("Mikrofon-Zugriff fehlgeschlagen. Bitte erlaube den Zugriff und starte erneut.");
     }
-  }, [monitor, monitorVolume, song.notes.length, volume]);
+  }, [monitor, monitorVolume, song.notes.length, volume, micId, refreshAudioInputs]);
 
   // Laufende Ressourcen (Mikrofon, rAF, Aufnahme, Wiedergabe) freigeben.
   // Der AudioContext bleibt für einen Neustart bestehen (siehe start()).
@@ -1318,6 +1348,27 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               ))}
             </div>
           </div>
+
+          {audioInputs.length > 0 && (
+            <div className="mb-5 flex flex-col items-center gap-2">
+              <label htmlFor="mic-select" className="text-sm font-semibold text-gray-500">
+                Mikrofon
+              </label>
+              <select
+                id="mic-select"
+                value={micId}
+                onChange={(e) => chooseMic(e.target.value)}
+                className="max-w-xs rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm"
+              >
+                <option value="">Standard-Mikrofon</option>
+                {audioInputs.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {song.instrumentalUrl ? (
             <div className="mb-5 flex flex-col items-center gap-2">

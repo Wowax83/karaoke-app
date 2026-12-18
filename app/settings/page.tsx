@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { detectPitch, freqToMidi } from "@/lib/pitch";
+import { PREF_KEYS, prefGet, prefSet } from "@/lib/prefs";
 
 export default function SettingsPage() {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [deviceId, setDeviceId] = useState("");
+  const [deviceId, setDeviceId] = useState(() => prefGet(PREF_KEYS.mic) ?? "");
   const [level, setLevel] = useState(0);
   const [pitch, setPitch] = useState<number | null>(null);
   const [monitor, setMonitor] = useState(true);
@@ -105,7 +106,10 @@ export default function SettingsPage() {
         <h2 className="mb-3 text-sm font-semibold text-gray-500">Mikrofon</h2>
         <select
           value={deviceId}
-          onChange={(e) => setDeviceId(e.target.value)}
+          onChange={(e) => {
+            setDeviceId(e.target.value);
+            prefSet(PREF_KEYS.mic, e.target.value);
+          }}
           className="w-full rounded-lg border border-gray-200 px-3 py-2"
         >
           {devices.length === 0 && <option value="">Kein Mikrofon gefunden</option>}
