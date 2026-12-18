@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { detectPitch, freqToMidi, midiToNoteName } from "@/lib/pitch";
+import { detectPitch, freqToMidi, midiToNoteName, PitchStabilizer } from "@/lib/pitch";
 import { loadPlayers, PREF_KEYS, prefGet, prefSet, type PlayerProfile } from "@/lib/prefs";
 
 export interface KaraokeNote {
@@ -29,11 +29,13 @@ export interface KaraokeSongData {
 }
 
 const DIFFICULTIES = {
-  // tol = erlaubte Abweichung in Halbtönen; halfH = halbe Balkenhöhe (Trefferfenster
-  // optisch). Leicht ist absichtlich sehr grosszügig (fast eine Quarte daneben ok).
-  easy: { tol: 4.5, halfH: 0.58, label: "Leicht" },
-  medium: { tol: 1.0, halfH: 0.38, label: "Mittel" },
-  hard: { tol: 0.5, halfH: 0.28, label: "Schwer" },
+  // tol = erlaubte Abweichung in Halbtönen, full = bis hierhin volle Punkte
+  // (danach linear auf 0). Leicht absichtlich sehr großzügig; Mittel und Schwer
+  // folgen Performous (Normal 0.5/1.5, Hard 0.5/1.0, Perfect 0.215/0.5).
+  // halfH = halbe Balkenhöhe in Halbtönen (optisch).
+  easy: { tol: 4.5, full: 1.0, halfH: 0.58, label: "Leicht" },
+  medium: { tol: 1.5, full: 0.5, halfH: 0.38, label: "Mittel" },
+  hard: { tol: 0.5, full: 0.22, halfH: 0.28, label: "Schwer" },
 } as const;
 type Difficulty = keyof typeof DIFFICULTIES;
 
@@ -41,9 +43,8 @@ const OFFSET_KEY = "karaoke.offsetMs";
 const MAX_OFFSET_MS = 300;
 // Anteil der Notendauer, ab dem eine Note als „getroffen“ gilt (Farbe + Zähler).
 const HIT_THRESHOLD = 0.5;
-// Volle Punkte bis zu dieser relativen Abweichung (Anteil der Toleranz),
-// danach linear auf 0 bei 100 % Toleranz — wie beim Original (centgenau).
-const PERFECT_ZONE = 0.25;
+// Volle Punkte bis zu dieser Abweichung in Halbtönen (`full`), danach linear
+// auf 0 bei Erreichen der Toleranzgrenze (`tol`) — wie bei Performous.
 // Acht Bewertungsstufen wie UltraStar Deluxe (POPUP_* in German.ini).
 type FeedbackTone = "perfect" | "good" | "ok" | "bad";
 const RATINGS: { max: number; label: string; tone: FeedbackTone }[] = [
@@ -251,6 +252,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const playerRef = useRef<HTMLDivElement | null>(null);
   // Eigene-Stimme-Anzeige: geglätteter MIDI-Wert + Verlauf der letzten 1,6 s
   const smoothMidiRef = useRef<number | null>(null);
+  const steadyMidiRef = useRef<number | null>(null);
+  const stabilizerRef = useRef<PitchStabilizer | null>(null);
   const trailRef = useRef<{ t: number; midi: number; color: string }[]>([]);
   // Funken-Partikel (Perfekt-Serien, goldene Noten)
   const particlesRef = useRef<
@@ -306,8 +309,18 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const recExtRef = useRef("webm");
 
   const hasNotes = song.notes.length > 0;
-  const midiMin = hasNotes ? Math.min(...song.notes.map((n) => n.midi)) - 2 : 48;
-  const midiMax = hasNotes ? Math.max(...song.notes.map((n) => n.midi)) + 2 : 72;
+  // Feste Halbton-Spanne für alle Songs: vorher skalierte die Y-Achse auf den
+  // Tonumfang des jeweiligen Liedes, dadurch war dieselbe Toleranz (z. B. ±4,5
+  // Halbtöne auf „Leicht“) bei Tubthumping (19 Halbtöne Umfang) optisch fast
+  // doppelt so breit wie bei Hamma! (28). 28 = größter Umfang im Bestand;
+  // breitere Songs werden weiter passend skaliert, statt Noten abzuschneiden.
+  const SPAN_SEMITONES = 28;
+  const rawMin = hasNotes ? Math.min(...song.notes.map((n) => n.midi)) : 48;
+  const rawMax = hasNotes ? Math.max(...song.notes.map((n) => n.midi)) : 72;
+  const span = Math.max(SPAN_SEMITONES, rawMax - rawMin + 4);
+  const centerMidi = (rawMin + rawMax) / 2;
+  const midiMin = centerMidi - span / 2;
+  const midiMax = centerMidi + span / 2;
   const totalNotes = song.notes.length;
   const goldenCount = song.notes.filter((n) => n.golden).length;
   // Notenpunkte + Phrasenbonus (25 % obendrauf) ergeben das Maximum.
@@ -390,6 +403,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       lastPitchRef.current = null;
       lastPushRef.current = 0;
       smoothMidiRef.current = null;
+      steadyMidiRef.current = null;
+      if (!stabilizerRef.current) stabilizerRef.current = new PitchStabilizer();
+      stabilizerRef.current.reset();
       trailRef.current = [];
       particlesRef.current = [];
       burstRef.current = [];
@@ -794,7 +810,6 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       // Bei Mikrofon-Versatz sitzt der Punkt um genau diesen Versatz neben der
       // Cursor-Linie — auf den Noten, die gerade bewertet werden.
       const dotX = nowX + (tEval - t) * pxPerSec;
-      const tolNow = DIFFICULTIES[difficulty].tol;
       let activeNote: (typeof song.notes)[number] | null = null;
       for (let i = 0; i < song.notes.length; i++) {
         const n = song.notes[i];
@@ -807,18 +822,18 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
       let curMidi: number | null = null;
       let curColor = "#1d4ed8";
-      if (pitch !== null) {
-        const raw = freqToMidi(pitch);
-        // Leichte Glättung, damit der Punkt nicht zappelt.
+      const steady = steadyMidiRef.current;
+      if (pitch !== null && steady !== null) {
+        // Median/Oktavfilter steckt im PitchStabilizer; hier nur nachglätten.
         const prevSmooth = smoothMidiRef.current;
-        const m = prevSmooth === null ? raw : prevSmooth * 0.55 + raw * 0.45;
+        const m = prevSmooth === null ? steady : prevSmooth * 0.5 + steady * 0.5;
         smoothMidiRef.current = m;
         curMidi = m;
         if (activeNote) {
           let diff = Math.abs(m - activeNote.midi);
           if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
-          const rel = diff / tolNow;
-          curColor = rel <= 0.25 ? "#16a34a" : rel <= 1 ? "#eab308" : "#dc2626";
+          const dNow = DIFFICULTIES[difficulty];
+          curColor = diff <= dNow.full ? "#16a34a" : diff <= dNow.tol ? "#eab308" : "#dc2626";
         }
         // Verlauf der letzten ~1,6 s sammeln
         const trail = trailRef.current;
@@ -998,7 +1013,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         bufRef.current = buf;
       }
       analyser.getFloatTimeDomainData(buf);
-      lastPitchRef.current = detectPitch(buf, ctx.sampleRate);
+      const f = detectPitch(buf, ctx.sampleRate, 0.018, 0.6);
+      lastPitchRef.current = f;
+      if (stabilizerRef.current) {
+        steadyMidiRef.current = stabilizerRef.current.push(f === null ? null : freqToMidi(f));
+      }
     }
     const pitch = lastPitchRef.current;
 
@@ -1031,23 +1050,23 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     let fb = "";
     let tone: FeedbackTone = "bad";
     if (pitch !== null && active >= 0 && dt > 0) {
-      const m = freqToMidi(pitch);
+      const m = steadyMidiRef.current ?? freqToMidi(pitch);
       const note = notes[active];
       const dur = Math.max(note.duration, 0.05);
       let diff = Math.abs(m - note.midi);
       // Oktav-Toleranz: Frau singt das Original, Mann eine Oktave tiefer.
       if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
       const tol = DIFFICULTIES[difficulty].tol;
+      const full = DIFFICULTIES[difficulty].full;
       const rel = diff / tol;
       const rating = ratingFor(rel);
       fb = rating.label;
       tone = rating.tone;
 
-      // Centgenaue Wertung: volle Punkte im Perfekt-Bereich, danach linear
-      // auf 0 bei Erreichen der Toleranzgrenze. Hält der Sänger die Note,
+      // Centgenaue Wertung: volle Punkte bis `full` Halbtöne Abweichung, danach
+      // linear auf 0 bei Erreichen der Toleranzgrenze. Hält der Sänger die Note,
       // summiert sich der Anteil bis maximal 1.
-      const rate =
-        rel <= PERFECT_ZONE ? 1 : Math.max(0, 1 - (rel - PERFECT_ZONE) / (1 - PERFECT_ZONE));
+      const rate = diff <= full ? 1 : Math.max(0, 1 - (diff - full) / (tol - full));
       if (rate > 0) {
         const prev = noteScoreRef.current[active];
         const s = Math.min(1, prev + (rate * dt) / dur);
