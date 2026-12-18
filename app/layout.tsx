@@ -3,7 +3,7 @@ import "./globals.css";
 import SiteHeader from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
-  title: "UltraSing — Karaoke im Browser",
+  title: "Lautstark — Karaoke im Browser",
   description:
     "Singe deine Songs mit Tonhöhen-Erkennung, Noten-Anzeige und Punktewertung — direkt im Browser.",
 };
