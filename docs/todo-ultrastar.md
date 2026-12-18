@@ -5,13 +5,13 @@ und `game/languages/German.ini` (Original-Begriffe: „Phrasenbonus", „Perfekt
 Ränge „Nichtskönner … UltraStar", „Top-10-Spieler/Song+Schwierigkeit").
 
 Bereits vorhanden: Pitch-Highway mit Silben, goldene Noten (×2), Video-Hintergrund, Lyrics (aktiv + nächste Zeile),
-Score-Kasten, ZEIT-Leiste, Schwierigkeitsgrade, Instrumental, Monitoring, Mikro-Versatz, Oktav-Toleranz,
-Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Freestyle-Noten fehlen.
+Score-Kasten, ZEIT-Leiste, Schwierigkeitsgrade, Instrumental, Monitoring, Mikro-Versatz, Oktav-Toleranz (jetzt fest an, wie USDX),
+Bestwert, Countdown, Wake Lock, Pause/Abbruch, Aufnahme (MediaRecorder), Mikrofon-Auswahl (Geräte-Dropdown), Freestyle-Noten fehlen.
 
 ## 1. Scoring & Bewertung (spürbarste Lücke)
-- [x] **Phrasenbonus**: Bonus für eine komplett gut gesungene Zeile/Phrase (USDX: eigener Punktetopf „Phrasenbonus")
-- [x] **8-stufige Bewertung** statt 3: Perfekt / Cool / Toll / Gut / O.K. / Schlecht / Mies / Grausam (POPUP_* in USDX)
-      → Notenwert proportional zur Tonhöhen-Abweichung (voll bis 25 % der Toleranz, danach linear auf 0)
+- [x] **Phrasenbonus** genau wie USDX (`UScreenSingController.OnSentenceEnd`): 1000 Punkte gleichmäßig auf die Zeilen, `MaxLineScore = 9000 · Line.ScoreValue / Song.ScoreValue`, `LinePerfection = clamp(LineScore / (MaxLineScore − 2), 0, 1)`, Bonus `= (1000/N) · LinePerfection` (eigener Punktetopf „Phrasenbonus“)
+- [x] **Wertung exakt nach USDX** (`UNote.pas`, `UMusic.pas`): 10000 Max = 9000 Noten + 1000 Zeilenbonus; Notenpunkte `(9000 / Σ(Dauer·ScoreFactor)) · Dauer · ScoreFactor` (normal 1, golden 2, freestyle 0, rap 1, rap-golden 2); erkannte Tonhöhe auf ganze Halbtöne gerundet und automatisch in die Oktave der Note geholt (`while ±6 → ±12`); Treffer wenn `|Tone − Note| ≤ Range` mit `Range = 2 − Difficulty` → Leicht 2, Mittel 1, Schwer 0 Halbtöne; jeder getroffene Zeitanteil einer Note zählt anteilig (kein centgenaues Abklingen)
+- [x] **8-stufige Bewertung** am **Zeilenende** (wie USDX-Popup): `Rating = round(LinePerfection · 8)` → Grausam!/Grausam!/Mies!/Schlecht!/O.K.!/Gut!/Toll!/Cool!/Perfekt! (`POPUP_*` in German.ini, Index 1 = wie 0), ~1,4 s sichtbar
 - [x] **Punkte-Aufschlüsselung** im Ergebnis: Noten / Phrasenbonus / Goldene Noten / Gesamt (wie USDX-Highscore-Screen)
 - [x] **Rang/Note** zum Score: Nichtskönner, Amateur, Möchtegern, Fortgeschritten, Sternchen, Hit-Künstler, Superstar, UltraStar
 - [x] **Top-10-Highscoreliste** pro Song+Schwierigkeit mit Spielernamen (localStorage, Namenseingabe im Ergebnis)
