@@ -274,3 +274,14 @@ body {
     display: none;
   }
 }
+
+/* Handy/Tablet hochkant: die Bedienknoepfe unten in der ZEIT-Leiste doppelt so
+   gross (bessere Trefferflaeche mit dem Finger). */
+@media (orientation: portrait) and (max-width: 899px) {
+  .zeit-btn {
+    min-height: 4.5rem;
+    padding: 0.75rem 1.5rem;
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+}

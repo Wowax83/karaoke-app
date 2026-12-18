@@ -1650,21 +1650,21 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   <button
                     onClick={togglePause}
                     title={paused ? "Weiter singen (Leertaste)" : "Pause (Leertaste)"}
-                    className="min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25"
+                    className="zeit-btn min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25"
                   >
                     {paused ? "▶ Weiter" : "⏸ Pause"}
                   </button>
                   <button
                     onClick={toggleFullscreen}
                     title="Vollbild (F)"
-                    className="hidden min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25 sm:inline-block"
+                    className="zeit-btn hidden min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-white/25 sm:inline-block"
                   >
                     ⛶
                   </button>
                   <button
                     onClick={abort}
                     title="Song abbrechen (Esc)"
-                    className="min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-500"
+                    className="zeit-btn min-h-9 rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-red-500"
                   >
                     ⏹
                   </button>
