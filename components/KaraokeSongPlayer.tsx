@@ -1568,8 +1568,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   if (!usable) {
                     return (
                       <p
-                        className={`${
-                          bigText ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
+                        className={`lyrics-current ${
+                          bigText ? "text-[45px] sm:text-[72px]" : "text-4xl sm:text-[54px]"
                         } font-bold leading-tight text-gray-900`}
                       >
                         {song.lyrics[currentLyric].text}
@@ -1580,8 +1580,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                   // grau = verpasst, dunkel = noch nicht dran.
                   return (
                     <p
-                      className={`${
-                        bigText ? "text-3xl sm:text-5xl" : "text-2xl sm:text-4xl"
+                      className={`lyrics-current ${
+                        bigText ? "text-[45px] sm:text-[72px]" : "text-4xl sm:text-[54px]"
                       } font-bold leading-tight`}
                     >
                       {idxs.map((i, k) => {
@@ -1612,10 +1612,15 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                     </p>
                   );
                 })()}
-              {currentLyric + 1 < song.lyrics.length && (
-                <p className="mt-1 text-base text-gray-400 sm:text-lg">
-                  {song.lyrics[currentLyric + 1].text}
-                </p>
+              {[1, 2, 3].map((off) =>
+                currentLyric + off < song.lyrics.length ? (
+                  <p
+                    key={off}
+                    className={`lyrics-next ${off > 1 ? "lyrics-next-far " : ""}mt-1 text-2xl leading-tight text-gray-400 sm:text-[27px]`}
+                  >
+                    {song.lyrics[currentLyric + off].text}
+                  </p>
+                ) : null
               )}
             </div>
 

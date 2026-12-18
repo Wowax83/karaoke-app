@@ -261,4 +261,16 @@ body {
   .page-head .page-sub {
     font-size: 0.9rem;
   }
+  /* Querformat-Handy: Liedtext kompakter, damit der Highway genug Platz behaelt */
+  .lyrics-current {
+    font-size: 1.6rem;
+    line-height: 1.1;
+  }
+  .lyrics-next {
+    font-size: 1rem;
+    line-height: 1.2;
+  }
+  .lyrics-next-far {
+    display: none;
+  }
 }
