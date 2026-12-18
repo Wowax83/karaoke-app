@@ -70,7 +70,7 @@ export default function Home() {
             viewBox="0 0 24 24"
             fill="none"
             aria-hidden
-            className="h-16 w-16 drop-shadow-[0_4px_18px_rgba(30,0,80,0.5)] sm:h-24 sm:w-24"
+            className="hero-logo h-16 w-16 drop-shadow-[0_4px_18px_rgba(30,0,80,0.5)] sm:h-24 sm:w-24"
           >
             <rect x="9" y="2" width="6" height="11" rx="3" fill="#ffffff" />
             <line x1="10" y1="4" x2="10" y2="11" stroke="rgba(255,255,255,0.6)" strokeWidth="0.6" />
@@ -81,17 +81,17 @@ export default function Home() {
             <rect x="11.1" y="17" width="1.8" height="3.6" fill="#ffffff" />
             <rect x="8" y="20.2" width="8" height="1.9" rx="0.95" fill="#ffffff" />
           </svg>
-          <h1 className="mt-5 text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-8xl lg:text-9xl">
+          <h1 className="hero-title mt-5 text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-8xl lg:text-9xl">
             Singfest
           </h1>
-          <p className="mt-5 max-w-xl text-base font-medium text-white/90 sm:text-xl">
+          <p className="hero-tagline mt-5 max-w-xl text-base font-medium text-white/90 sm:text-xl">
             Karaoke im Browser — sing deine Songs, triff die Töne, sammle Punkte.
           </p>
         </div>
 
         <nav
           aria-label="Hauptmenü"
-          className="relative z-10 mx-auto flex flex-wrap items-center justify-center gap-3 sm:gap-5"
+          className="hero-menu relative z-10 mx-auto flex flex-wrap items-center justify-center gap-3 sm:gap-5"
         >
           <a href="/singen" className="hero-btn">
             Singen

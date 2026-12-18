@@ -56,9 +56,11 @@ body {
   background: #0f172a;
 }
 
-/* Vollbild: Player-Bereich fuellt den Bildschirm, der Noten-Highway waechst mit.
-   Die Canvas-Hoehe selbst setzt der ResizeObserver (KaraokeSongPlayer.tsx). */
-.karaoke-shell:fullscreen {
+/* Vollbild + Fokus-Modus: Player-Bereich fuellt den Bildschirm, der Noten-Highway
+   waechst mit. Die Canvas-Hoehe selbst setzt der ResizeObserver
+   (KaraokeSongPlayer.tsx). */
+.karaoke-shell:fullscreen,
+.karaoke-shell--fill {
   display: flex;
   flex-direction: column;
   width: 100vw;
@@ -67,20 +69,33 @@ body {
   border-width: 0;
 }
 
-.karaoke-shell:fullscreen .karaoke-content {
+/* Fokus-Modus waehrend des Singens: Shell liegt fest ueber dem ganzen Viewport,
+   damit auf Handys (auch im Querformat) Highway, Text und ZEIT-Leiste ohne
+   Scrollen zu sehen sind. */
+.karaoke-shell--fill {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  height: 100dvh;
+}
+
+.karaoke-shell:fullscreen .karaoke-content,
+.karaoke-shell--fill .karaoke-content {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
-.karaoke-shell:fullscreen .karaoke-highway {
+.karaoke-shell:fullscreen .karaoke-highway,
+.karaoke-shell--fill .karaoke-highway {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
-.karaoke-shell:fullscreen .karaoke-canvas-col {
+.karaoke-shell:fullscreen .karaoke-canvas-col,
+.karaoke-shell--fill .karaoke-canvas-col {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -208,5 +223,42 @@ body {
   }
   .hero-note {
     display: none;
+  }
+}
+
+/* Querformat-Handy / niedrige Fenster (z. B. 844x390): Hero und Seiten kompakt,
+   damit Startseite und Songauswahl auch quer ohne Scrollen funktionieren. */
+@media (max-height: 560px) {
+  .hero-bg {
+    padding-top: 4.25rem;
+  }
+  .hero-logo {
+    height: 2.5rem;
+    width: 2.5rem;
+  }
+  .hero-title {
+    margin-top: 0.5rem;
+    font-size: 2.75rem;
+    line-height: 1.05;
+  }
+  .hero-tagline {
+    margin-top: 0.5rem;
+    font-size: 0.95rem;
+  }
+  .hero-menu .hero-btn {
+    min-width: 7rem;
+    padding: 0.55rem 1.1rem;
+    font-size: 1rem;
+    border-radius: 0.85rem;
+  }
+  .page-head {
+    margin-bottom: 1rem;
+  }
+  .page-head .page-title {
+    font-size: 2.25rem;
+    line-height: 1.1;
+  }
+  .page-head .page-sub {
+    font-size: 0.9rem;
   }
 }

@@ -42,14 +42,14 @@ export default function SettingsPage() {
       </div>
 
       <div className="relative z-10 mx-auto max-w-3xl px-4">
-        <div className="mb-8 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-white/70">
+        <div className="page-head mb-8 text-center">
+          <p className="page-sub text-xs font-semibold uppercase tracking-[0.25em] text-white/70">
             Singfest
           </p>
-          <h1 className="mt-1 text-5xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-6xl">
+          <h1 className="page-title mt-1 text-5xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-6xl">
             Optionen
           </h1>
-          <p className="mt-2 text-sm text-white/85 sm:text-base">
+          <p className="page-sub mt-2 text-sm text-white/85 sm:text-base">
             Spieler, Schwierigkeit, Mikrofon und Anzeige
           </p>
         </div>

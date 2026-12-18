@@ -1111,10 +1111,13 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       const dpr = window.devicePixelRatio || 1;
       // Flacher auf dem Handy, mittlere Höhe auf Tablets, hoch auf dem Desktop.
       let h = w < 640 ? 300 : w < 900 ? 460 : 620;
-      // Im Vollbild den Highway über die ganze freie Höhe ziehen
-      // (die Zeile .karaoke-highway ist dort flex-1, ihr clientHeight ist die
-      // verfügbare Höhe; Padding abziehen, sonst läuft der Inhalt über).
-      if (document.fullscreenElement) {
+      // Im Vollbild UND im Fokus-Modus (Shell fuellt den ganzen Viewport) den
+      // Highway über die ganze freie Höhe ziehen: die Zeile .karaoke-highway ist
+      // dort flex-1, ihr clientHeight ist die verfügbare Höhe — Padding abziehen.
+      const fill =
+        !!document.fullscreenElement ||
+        !!playerRef.current?.classList.contains("karaoke-shell--fill");
+      if (fill) {
         const row = parent.closest(".karaoke-highway") as HTMLElement | null;
         if (row) {
           const cs = window.getComputedStyle(row);
@@ -1433,7 +1436,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       {(phase === "running" || phase === "done") && (
         <div
           ref={playerRef}
-          className="karaoke-shell relative touch-manipulation select-none overflow-hidden rounded-2xl border border-blue-200"
+          className={`karaoke-shell relative touch-manipulation select-none overflow-hidden rounded-2xl border border-blue-200 ${phase === "running" ? "karaoke-shell--fill" : ""}`}
           style={{ background: "linear-gradient(180deg, #bfdbfe 0%, #93c5fd 55%, #60a5fa 100%)" }}
         >
           {song.videoUrl ? (
@@ -1503,20 +1506,19 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
             </div>
           )}
           <div className="karaoke-content relative">
-            <div className="karaoke-highway flex items-center gap-2 px-2 pb-3 pt-4 sm:gap-3 sm:px-4 sm:pb-4 sm:pt-6">
-              <div className="karaoke-canvas-col min-w-0 flex-1">
-                <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
-              </div>
-              <div className="flex w-24 shrink-0 flex-col items-center gap-2 sm:w-28">
+            <div className="karaoke-highway flex flex-col gap-2 px-2 pb-3 pt-3 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:pb-4 sm:pt-6">
+              {/* Handy hochkant: Anzeige (Name, Punkte, Ton) kompakt über dem Highway,
+                  damit der Highway die volle Breite bekommt. Ab sm rechts daneben. */}
+              <div className="order-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:order-2 sm:w-28 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:justify-start sm:gap-2">
                 <span
-                  className="max-w-full truncate rounded px-2 py-0.5 text-[11px] font-black tracking-widest text-white"
+                  className="max-w-[55%] truncate rounded px-2 py-0.5 text-[11px] font-black tracking-widest text-white sm:max-w-full"
                   style={{ background: playerColor }}
                   title={playerName}
                 >
                   P1 · {playerName}
                 </span>
                 <div
-                  className="w-full rounded-lg border-2 py-2 text-center shadow-md"
+                  className="w-24 rounded-lg border-2 py-1 text-center shadow-md sm:w-full sm:py-2"
                   style={{ background: playerColor, borderColor: "rgba(0,0,0,0.35)" }}
                 >
                   <span className="font-mono text-lg font-bold tracking-wider text-white sm:text-xl">
@@ -1550,6 +1552,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
                     {feedback}
                   </span>
                 )}
+              </div>
+              <div className="karaoke-canvas-col order-2 min-w-0 flex-1 sm:order-1">
+                <canvas ref={canvasRef} width={1000} height={380} className="w-full" />
               </div>
             </div>
 
