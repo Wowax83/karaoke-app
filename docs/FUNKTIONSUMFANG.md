@@ -1,4 +1,4 @@
-# Lautstark — Funktionsumfang (abgeleitet aus UltraStar Deluxe)
+# Singfest — Funktionsumfang (abgeleitet aus UltraStar Deluxe)
 
 Quellen: usdx.eu (About/Downloads), Wikipedia-Screenshot, GitHub README.
 

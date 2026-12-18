@@ -37,7 +37,7 @@ export default function SiteHeader() {
             className="flex items-center gap-2.5 text-lg font-semibold text-white/95 drop-shadow"
           >
             <MicLogo className="h-7 w-7" light />
-            Lautstark
+            Singfest
           </a>
           <nav className="ml-auto flex items-center gap-5 text-sm text-white/85 sm:gap-6">
             <a href="/singen" className="transition-colors hover:text-white">
@@ -57,7 +57,7 @@ export default function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4">
         <a href="/" className="flex items-center gap-2.5 text-lg font-semibold text-gray-800">
           <MicLogo className="h-7 w-7" />
-          Lautstark
+          Singfest
         </a>
         <nav className="ml-auto flex items-center gap-6 text-sm text-gray-500">
           <a href="/singen" className="transition-colors hover:text-brand">

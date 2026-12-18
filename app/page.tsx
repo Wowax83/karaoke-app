@@ -82,7 +82,7 @@ export default function Home() {
             <rect x="8" y="20.2" width="8" height="1.9" rx="0.95" fill="#ffffff" />
           </svg>
           <h1 className="mt-5 text-6xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-8xl lg:text-9xl">
-            Lautstark
+            Singfest
           </h1>
           <p className="mt-5 max-w-xl text-base font-medium text-white/90 sm:text-xl">
             Karaoke im Browser — sing deine Songs, triff die Töne, sammle Punkte.
@@ -148,7 +148,7 @@ export default function Home() {
       )}
 
       <footer className="mx-auto max-w-5xl px-4 py-6 text-center text-xs text-gray-400">
-        Lautstark — Karaoke im Browser · mit <span className="text-rose-500">♥</span> gemacht
+        Singfest — Karaoke im Browser · mit <span className="text-rose-500">♥</span> gemacht
       </footer>
     </div>
   );

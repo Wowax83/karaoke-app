@@ -44,7 +44,7 @@ export default function SettingsPage() {
       <div className="relative z-10 mx-auto max-w-3xl px-4">
         <div className="mb-8 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-white/70">
-            Lautstark
+            Singfest
           </p>
           <h1 className="mt-1 text-5xl font-black tracking-tight text-white drop-shadow-[0_6px_30px_rgba(30,0,80,0.45)] sm:text-6xl">
             Optionen

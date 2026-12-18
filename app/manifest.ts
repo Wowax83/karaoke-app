@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Lautstark — Karaoke im Browser",
-    short_name: "Lautstark",
+    name: "Singfest — Karaoke im Browser",
+    short_name: "Singfest",
     description:
       "Singe deine Songs mit Tonhöhen-Erkennung, Noten-Anzeige und Punktewertung — direkt im Browser.",
     start_url: "/",
