@@ -974,7 +974,13 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     const audio = audioRef.current;
     const analyser = analyserRef.current;
     const ctx = audioCtxRef.current;
-    if (!audio || !analyser || !ctx) return;
+    if (!audio || !analyser || !ctx) {
+      // Refs noch nicht gesetzt (erster Render nach Phase-Wechsel): Schleife
+      // weiterplanen statt sterben zu lassen — sonst bleibt der Player für
+      // immer stumm, weil tick nie wieder aufgerufen wird.
+      rafRef.current = requestAnimationFrame(tick);
+      return;
+    }
     const t = audio.currentTime;
     const offsetSec = offsetRef.current / 1000;
     // Bewertungszeit: um den Mikrofon-Versatz zurückversetzt (Latenz-Ausgleich).
