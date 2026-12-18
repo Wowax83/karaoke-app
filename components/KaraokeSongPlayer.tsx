@@ -29,9 +29,11 @@ export interface KaraokeSongData {
 }
 
 const DIFFICULTIES = {
-  easy: { tol: 3.0, label: "Leicht" },
-  medium: { tol: 1.0, label: "Mittel" },
-  hard: { tol: 0.5, label: "Schwer" },
+  // tol = erlaubte Abweichung in Halbtönen; halfH = halbe Balkenhöhe (Trefferfenster
+  // optisch). Leicht ist absichtlich sehr grosszügig (fast eine Quarte daneben ok).
+  easy: { tol: 4.5, halfH: 0.58, label: "Leicht" },
+  medium: { tol: 1.0, halfH: 0.38, label: "Mittel" },
+  hard: { tol: 0.5, halfH: 0.28, label: "Schwer" },
 } as const;
 type Difficulty = keyof typeof DIFFICULTIES;
 
@@ -731,7 +733,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         const x2 = nowX + (note.start + note.duration - t) * pxPerSec;
         if (x2 < padL || x1 > W - padR) return;
         // Wie im Original: je schwerer, desto dünner der Balken (Trefferfenster).
-        const halfH = difficulty === "hard" ? 0.28 : difficulty === "medium" ? 0.38 : 0.48;
+        const halfH = DIFFICULTIES[difficulty].halfH;
         const y1 = y(note.midi + halfH);
         const y2 = y(note.midi - halfH);
         const hit = (noteScoreRef.current[i] ?? 0) >= HIT_THRESHOLD;
@@ -1447,7 +1449,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
               loop
               playsInline
               preload="auto"
-              className="absolute inset-0 h-full w-full object-cover opacity-40"
+              className="absolute inset-0 h-full w-full object-cover opacity-70"
             />
           ) : song.coverUrl ? (
             // Kein Video: Cover als weichgezeichneter Hintergrund (wie USDX-Backdrop)
