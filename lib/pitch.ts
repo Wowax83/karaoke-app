@@ -17,8 +17,10 @@ export function detectPitch(
   const rms = Math.sqrt(sumSq / n);
   if (rms < minRms) return null;
 
-  // Plausible voice range (~70 Hz .. ~1000 Hz)
-  const minLag = Math.max(2, Math.floor(sampleRate / 1000));
+  // Plausible voice range (~70 Hz .. ~1500 Hz ≈ E6/Höhe von „Hamma!" midi 88).
+  // Vorher 1000 Hz: Noten ab C6 (1046 Hz) wurden nie erkannt, sondern landeten
+  // per Autokorrelation eine Oktave zu tief (z. B. 1109 Hz → 554 Hz → midi 73).
+  const minLag = Math.max(2, Math.floor(sampleRate / 1500));
   const maxLag = Math.min(Math.floor(sampleRate / 70), n - 2);
   if (maxLag <= minLag + 2) return null;
 

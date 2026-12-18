@@ -112,7 +112,7 @@ function buildPhrases(song: KaraokeSongData): { noteIdxs: number[]; end: number 
   return phrases;
 }
 // Tonhöhe wird nicht in jedem Frame berechnet — 30 Hz reicht und schont das Handy.
-const DETECT_INTERVAL_MS = 30;
+const DETECT_INTERVAL_MS = 20;
 // UI-Update-Rate (Score/Text/Zeit) — 10 Hz statt 60 fps React-Renders.
 const PUSH_INTERVAL_MS = 100;
 // Vorlauf vor dem ersten Ton (Countdown 3-2-1).
@@ -1069,7 +1069,11 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         bufRef.current = buf;
       }
       analyser.getFloatTimeDomainData(buf);
-      const f = detectPitch(buf, ctx.sampleRate, 0.008, 0.35);
+      // Nur die jüngsten 1536 Samples (~35 ms) auswerten statt 2048 (~46 ms):
+      // halbiert die Latenz bei Tonwechseln — wichtig für kurze Noten wie in
+      // „Hamma!" (Median-Dauer 88 ms). Bei 70 Hz sind 1536 Samples ~2,4 Perioden.
+      const win = Math.min(buf.length, 1536);
+      const f = detectPitch(buf.subarray(buf.length - win), ctx.sampleRate, 0.008, 0.35);
       lastPitchRef.current = f;
       if (stabilizerRef.current) {
         steadyMidiRef.current = stabilizerRef.current.push(f === null ? null : freqToMidi(f));
@@ -1077,6 +1081,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
     const pitch = lastPitchRef.current;
     const steady = steadyMidiRef.current;
+    const rawMidi = pitch !== null ? freqToMidi(pitch) : null;
 
     // Aktive Note über einen Zeiger finden (Noten sind nach Start sortiert).
     const notes = song.notes;
@@ -1109,11 +1114,25 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     // (Leicht 2, Mittel 1, Schwer 0 Halbtöne). Jeder getroffene Zeitanteil der
     // Note bringt anteilig ihre Punkte (entspricht Beat-für-Beat bei USDX);
     // goldene Noten zählen doppelt (ScoreFactor 2).
-    if (steady !== null && active >= 0 && dt > 0) {
+    if (active >= 0 && dt > 0 && (steady !== null || rawMidi !== null)) {
       const note = notes[active];
       const dur = Math.max(note.duration, 0.05);
-      const toneNow = foldTone(Math.round(steady), note.midi);
-      if (Math.abs(toneNow - note.midi) <= DIFFICULTIES[difficulty].range) {
+      const range = DIFFICULTIES[difficulty].range;
+      let toneNow: number | null = steady !== null ? foldTone(Math.round(steady), note.midi) : null;
+      // Rohmessung zusätzlich werten: der Median-Stabilisator braucht 1–2 neue
+      // Messungen, bis er einem Tonwechsel folgt (40–60 ms) — bei 88-ms-Noten
+      // wie in „Hamma!" ist die Note dann schon fast vorbei. Trifft die rohe
+      // Messung die Zielnote, zählt sie sofort.
+      if (rawMidi !== null) {
+        const rt = foldTone(Math.round(rawMidi), note.midi);
+        if (
+          Math.abs(rt - note.midi) <= range &&
+          (toneNow === null || Math.abs(rt - note.midi) < Math.abs(toneNow - note.midi))
+        ) {
+          toneNow = rt;
+        }
+      }
+      if (toneNow !== null && Math.abs(toneNow - note.midi) <= range) {
         const prev = noteScoreRef.current[active];
         if (prev < 1) {
           const add = Math.min(1 - prev, dt / dur);
