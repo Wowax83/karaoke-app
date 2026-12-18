@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { detectPitch, freqToMidi, midiToNoteName, PitchStabilizer } from "@/lib/pitch";
+import { detectPitch, freqToMidi, midiToFreq, midiToNoteName, PitchStabilizer } from "@/lib/pitch";
 import { loadPlayers, PREF_KEYS, prefGet, prefSet, type PlayerProfile } from "@/lib/prefs";
 
 export interface KaraokeNote {
@@ -823,7 +823,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       let curMidi: number | null = null;
       let curColor = "#1d4ed8";
       const steady = steadyMidiRef.current;
-      if (pitch !== null && steady !== null) {
+      if (steady !== null) {
         // Median/Oktavfilter steckt im PitchStabilizer; hier nur nachglätten.
         const prevSmooth = smoothMidiRef.current;
         const m = prevSmooth === null ? steady : prevSmooth * 0.5 + steady * 0.5;
@@ -1013,13 +1013,14 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         bufRef.current = buf;
       }
       analyser.getFloatTimeDomainData(buf);
-      const f = detectPitch(buf, ctx.sampleRate, 0.018, 0.6);
+      const f = detectPitch(buf, ctx.sampleRate, 0.008, 0.35);
       lastPitchRef.current = f;
       if (stabilizerRef.current) {
         steadyMidiRef.current = stabilizerRef.current.push(f === null ? null : freqToMidi(f));
       }
     }
     const pitch = lastPitchRef.current;
+    const steady = steadyMidiRef.current;
 
     // Aktive Note über einen Zeiger finden (Noten sind nach Start sortiert).
     const notes = song.notes;
@@ -1049,8 +1050,8 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
     let fb = "";
     let tone: FeedbackTone = "bad";
-    if (pitch !== null && active >= 0 && dt > 0) {
-      const m = steadyMidiRef.current ?? freqToMidi(pitch);
+    if (steady !== null && active >= 0 && dt > 0) {
+      const m = steady;
       const note = notes[active];
       const dur = Math.max(note.duration, 0.05);
       let diff = Math.abs(m - note.midi);
@@ -1094,7 +1095,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     if (nowMs - lastPushRef.current >= PUSH_INTERVAL_MS) {
       lastPushRef.current = nowMs;
       setCurrentTime(t);
-      setCurrentPitch(pitch);
+      setCurrentPitch(steady !== null ? midiToFreq(steady) : null);
       setFeedback(fb);
       setFeedbackTone(tone);
       setCurrentLyric(line);
