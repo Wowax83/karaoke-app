@@ -29,13 +29,12 @@ export interface KaraokeSongData {
 }
 
 const DIFFICULTIES = {
-  // tol = erlaubte Abweichung in Halbtönen, full = bis hierhin volle Punkte
-  // (danach linear auf 0). Leicht absichtlich sehr großzügig; Mittel und Schwer
-  // folgen Performous (Normal 0.5/1.5, Hard 0.5/1.0, Perfect 0.215/0.5).
-  // halfH = halbe Balkenhöhe in Halbtönen (optisch).
-  easy: { tol: 4.5, full: 1.0, halfH: 0.58, label: "Leicht" },
-  medium: { tol: 1.5, full: 0.5, halfH: 0.38, label: "Mittel" },
-  hard: { tol: 0.5, full: 0.22, halfH: 0.28, label: "Schwer" },
+  // UltraStar Deluxe: Range = 2 − Difficulty als Ganzzahl-Halbtöne. Die erkannte
+  // Tonhöhe wird dafür auf Halbtöne gerundet (Tone: integer) und in die Oktave
+  // der Note geholt. halfH = halbe Balkenhöhe (optisch).
+  easy: { range: 2, halfH: 0.58, label: "Leicht" },
+  medium: { range: 1, halfH: 0.38, label: "Mittel" },
+  hard: { range: 0, halfH: 0.28, label: "Schwer" },
 } as const;
 type Difficulty = keyof typeof DIFFICULTIES;
 
@@ -43,26 +42,34 @@ const OFFSET_KEY = "karaoke.offsetMs";
 const MAX_OFFSET_MS = 300;
 // Anteil der Notendauer, ab dem eine Note als „getroffen“ gilt (Farbe + Zähler).
 const HIT_THRESHOLD = 0.5;
-// Volle Punkte bis zu dieser Abweichung in Halbtönen (`full`), danach linear
-// auf 0 bei Erreichen der Toleranzgrenze (`tol`) — wie bei Performous.
-// Acht Bewertungsstufen wie UltraStar Deluxe (POPUP_* in German.ini).
+
+// --- Wertung wie UltraStar Deluxe (UNote.pas / UScreenSingController.pas) ---
+// 10000 Maximalpunkte: 9000 für die Noten (Beat für Beat) + 1000 Zeilenbonus.
+const MAX_SONG_SCORE = 10000;
+const MAX_SONG_LINE_BONUS = 1000;
+const MAX_NOTE_SCORE = MAX_SONG_SCORE - MAX_SONG_LINE_BONUS;
 type FeedbackTone = "perfect" | "good" | "ok" | "bad";
-const RATINGS: { max: number; label: string; tone: FeedbackTone }[] = [
-  { max: 0.1, label: "Perfekt!", tone: "perfect" },
-  { max: 0.25, label: "Cool!", tone: "perfect" },
-  { max: 0.4, label: "Toll!", tone: "good" },
-  { max: 0.55, label: "Gut!", tone: "good" },
-  { max: 0.7, label: "O.K.!", tone: "ok" },
-  { max: 0.85, label: "Schlecht!", tone: "bad" },
-  { max: 1.0, label: "Mies!", tone: "bad" },
+// Zeilen-Popups: Rating = round(LinePerfection · 8) → POPUP_* aus German.ini.
+const POPUP_LABELS: { label: string; tone: FeedbackTone }[] = [
+  { label: "Grausam!", tone: "bad" }, // 0 POPUP_AWFUL
+  { label: "Grausam!", tone: "bad" }, // 1 = wie 0 (UThemes: LineBonusText[1] := [0])
+  { label: "Mies!", tone: "bad" }, // 2 POPUP_POOR
+  { label: "Schlecht!", tone: "bad" }, // 3 POPUP_BAD
+  { label: "O.K.!", tone: "ok" }, // 4 POPUP_NOTBAD
+  { label: "Gut!", tone: "good" }, // 5 POPUP_GOOD
+  { label: "Toll!", tone: "good" }, // 6 POPUP_GREAT
+  { label: "Cool!", tone: "perfect" }, // 7 POPUP_AWESOME
+  { label: "Perfekt!", tone: "perfect" }, // 8 POPUP_PERFECT
 ];
-const MISS: { max: number; label: string; tone: FeedbackTone } = {
-  max: Infinity,
-  label: "Grausam!",
-  tone: "bad",
-};
-// Phrasenbonus: 25 % der Notenpunkte einer Zeile, wenn alle ihre Noten getroffen sind.
-const PHRASE_BONUS_RATE = 0.25;
+
+// USDX holt die erkannte Tonhöhe (ganzzahliger Halbton) in die Oktave der Note:
+// while tone − note > 6: tone −= 12; while tone − note < −6: tone += 12.
+function foldTone(tone: number, target: number): number {
+  let t = tone;
+  while (t - target > 6) t -= 12;
+  while (t - target < -6) t += 12;
+  return t;
+}
 // Ränge wie im USDX-Highscore (SING_SCORE_*), bezogen auf den Prozentwert.
 const RANKS: { min: number; label: string }[] = [
   { min: 90, label: "UltraStar" },
@@ -74,11 +81,6 @@ const RANKS: { min: number; label: string }[] = [
   { min: 20, label: "Amateur" },
   { min: 0, label: "Nichtskönner" },
 ];
-
-function ratingFor(rel: number) {
-  for (const r of RATINGS) if (rel <= r.max) return r;
-  return MISS;
-}
 
 function rankFor(percent: number): string {
   for (const r of RANKS) if (percent >= r.min) return r.label;
@@ -115,7 +117,6 @@ const DETECT_INTERVAL_MS = 30;
 const PUSH_INTERVAL_MS = 100;
 // Vorlauf vor dem ersten Ton (Countdown 3-2-1).
 const COUNTDOWN_STEP_MS = 800;
-const OCTAVE_KEY = "karaoke.octaveTolerant";
 const LINES_KEY = "karaoke.noteLines";
 const BIGTEXT_KEY = "karaoke.bigText";
 
@@ -256,9 +257,6 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     golden: number;
     rank: string;
   }>({ notes: 0, phrase: 0, golden: 0, rank: "" });
-  const [octaveTolerant, setOctaveTolerant] = useState<boolean>(
-    () => readStorage(OCTAVE_KEY) === "1"
-  );
   const [showLines, setShowLines] = useState<boolean>(() => readStorage(LINES_KEY) !== "0");
   const [bigText, setBigText] = useState<boolean>(() => readStorage(BIGTEXT_KEY) === "1");
 
@@ -287,15 +285,30 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const bufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
   // Scoring-Zustand: pro Note angesammelter Punkte-Anteil (0..1).
   const noteScoreRef = useRef<Float32Array>(new Float32Array(0));
-  const pointsRef = useRef(0);
   const hitCountRef = useRef(0);
   const goldenHitRef = useRef(0);
   const streakRef = useRef(0);
   const maxStreakRef = useRef(0);
-  const goldenBonusRef = useRef(0);
-  const phraseBonusRef = useRef(0);
+  const scoreRef = useRef(0); // USDX „Score“: normale Noten
+  const goldenScoreRef = useRef(0); // USDX „ScoreGolden“: goldene Noten
+  const phraseBonusRef = useRef(0); // USDX „ScoreLine“: Zeilenbonus
+  const popupTimerRef = useRef<number>(0);
   const phraseIdxRef = useRef(0);
   const phrases = useMemo(() => buildPhrases(song), [song]);
+  // USDX: ScoreValue = Σ(Duration · ScoreFactor), ScoreFactor normal 1, golden 2.
+  const noteWeights = useMemo(
+    () => song.notes.map((n) => Math.max(n.duration, 0.05) * (n.golden ? 2 : 1)),
+    [song]
+  );
+  const totalNoteWeight = useMemo(
+    () => Math.max(1e-9, noteWeights.reduce((a, b) => a + b, 0)),
+    [noteWeights]
+  );
+  // Punkte, die eine Note bei komplett gehaltenem Ton bringt (max. 9000 gesamt).
+  const notePoints = useMemo(
+    () => noteWeights.map((w) => (MAX_NOTE_SCORE / totalNoteWeight) * w),
+    [noteWeights, totalNoteWeight]
+  );
   // Noten je Lyrics-Zeile — für das Silben-Highlight im Liedtext.
   const lineNotes = useMemo(() => {
     const starts = song.lyrics.map((l) => l.start);
@@ -345,10 +358,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   const midiMax = centerMidi + span / 2;
   const totalNotes = song.notes.length;
   const goldenCount = song.notes.filter((n) => n.golden).length;
-  // Notenpunkte + Phrasenbonus (25 % obendrauf) ergeben das Maximum.
-  const totalPoints = (totalNotes + goldenCount) * (1 + PHRASE_BONUS_RATE);
-  const finalScore = totalPoints ? Math.round((scorePoints / totalPoints) * 10000) : 0;
-  const percent = totalPoints ? Math.round((scorePoints / totalPoints) * 100) : 0;
+  // Punkte laufen bereits auf der USDX-Skala 0..10000.
+  const finalScore = Math.round(Math.min(MAX_SONG_SCORE, scorePoints));
+  const percent = Math.round((finalScore / MAX_SONG_SCORE) * 100);
   const stars = percent >= 90 ? 5 : percent >= 75 ? 4 : percent >= 50 ? 3 : percent >= 25 ? 2 : 1;
 
   const start = useCallback(async () => {
@@ -419,12 +431,12 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
 
       const n = song.notes.length;
       noteScoreRef.current = new Float32Array(n);
-      pointsRef.current = 0;
       hitCountRef.current = 0;
       goldenHitRef.current = 0;
       streakRef.current = 0;
       maxStreakRef.current = 0;
-      goldenBonusRef.current = 0;
+      scoreRef.current = 0;
+      goldenScoreRef.current = 0;
       phraseBonusRef.current = 0;
       phraseIdxRef.current = 0;
       noteIdxRef.current = 0;
@@ -568,35 +580,40 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     videoRef.current?.pause();
   }, []);
 
-  // Phrasenbonus abrechnen, sobald eine Zeile komplett durch ist.
-  // Bonus = 25 % der Notenpunkte der Zeile, gewichtet mit deren Trefferqualität;
-  // nur wenn jede Note mindestens „getroffen“ ist.
+  // Zeilenbonus genau wie UltraStar Deluxe (UScreenSingController.OnSentenceEnd):
+  //   LineBonus      = 1000 / Anzahl Zeilen
+  //   MaxLineScore   = 9000 · Line.ScoreValue / Song.ScoreValue
+  //   LinePerfection = clamp(LineScore / (MaxLineScore − 2), 0, 1)
+  //   ScoreLine     += LineBonus · LinePerfection
+  // Popup am Zeilenende: Rating = round(LinePerfection · 8) → POPUP_LABELS.
   const settlePhrases = useCallback(
     (until: number) => {
-      const notes = song.notes;
       let pi = phraseIdxRef.current;
+      const lineBonus = MAX_SONG_LINE_BONUS / Math.max(1, phrases.length);
       while (pi < phrases.length && phrases[pi].end <= until) {
         const ph = phrases[pi];
-        let sumW = 0;
-        let sumS = 0;
-        let allHit = true;
+        let lineWeight = 0;
+        let lineScore = 0;
         for (const ni of ph.noteIdxs) {
-          const w = notes[ni].golden ? 2 : 1;
-          const s = noteScoreRef.current[ni] ?? 0;
-          sumW += w;
-          sumS += s * w;
-          if (s < HIT_THRESHOLD) allHit = false;
+          lineWeight += noteWeights[ni] ?? 0;
+          lineScore += (notePoints[ni] ?? 0) * (noteScoreRef.current[ni] ?? 0);
         }
-        if (allHit && sumW > 0) {
-          const bonus = PHRASE_BONUS_RATE * sumS;
-          phraseBonusRef.current += bonus;
-          pointsRef.current += bonus;
-        }
+        const maxLineScore = MAX_NOTE_SCORE * (lineWeight / totalNoteWeight);
+        const perfection =
+          maxLineScore <= 2
+            ? 1
+            : Math.max(0, Math.min(1, lineScore / (maxLineScore - 2)));
+        phraseBonusRef.current += lineBonus * perfection;
+        const pop = POPUP_LABELS[Math.max(0, Math.min(8, Math.round(perfection * 8)))];
+        setFeedback(pop.label);
+        setFeedbackTone(pop.tone);
+        window.clearTimeout(popupTimerRef.current);
+        popupTimerRef.current = window.setTimeout(() => setFeedback(""), 1400);
         pi++;
       }
       phraseIdxRef.current = pi;
     },
-    [phrases, song.notes]
+    [phrases, noteWeights, notePoints, totalNoteWeight]
   );
 
   // Songende: Mikrofon/Monitoring sofort aus, sonst bleibt die Stimme live hörbar.
@@ -607,18 +624,17 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     setPaused(false);
     // Letzte Phrase endet mit dem Song — hier nachziehen.
     settlePhrases(Number.POSITIVE_INFINITY);
-    const totalNoteWeight = song.notes.reduce((a, n) => a + (n.golden ? 2 : 1), 0);
-    const total = totalNoteWeight * (1 + PHRASE_BONUS_RATE);
-    const score = total ? Math.round((pointsRef.current / total) * 10000) : 0;
-    const scale = total ? 10000 / total : 0;
-    const notesBase = Math.max(
+    const score = Math.max(
       0,
-      pointsRef.current - phraseBonusRef.current - goldenBonusRef.current
+      Math.min(
+        MAX_SONG_SCORE,
+        Math.round(scoreRef.current + goldenScoreRef.current + phraseBonusRef.current)
+      )
     );
     setBreakdown({
-      notes: Math.round(notesBase * scale),
-      phrase: Math.round(phraseBonusRef.current * scale),
-      golden: Math.round(goldenBonusRef.current * scale),
+      notes: Math.round(scoreRef.current),
+      phrase: Math.round(phraseBonusRef.current),
+      golden: Math.round(goldenScoreRef.current),
       rank: rankFor(Math.round(score / 100)),
     });
     if (score > readBest(song.id, difficulty)) {
@@ -628,7 +644,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
     }
     // Aktuellen Punktestand auch in den State ziehen, damit Anzeige und
     // Bestenliste denselben Wert sehen.
-    setScorePoints(pointsRef.current);
+    setScorePoints(score);
     const hs = readHighscores(song.id, difficulty);
     setHighscores(hs);
     setCanSubmit(score > 0 && (hs.length < 10 || score > hs[hs.length - 1].score));
@@ -638,8 +654,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
   // Ergebnis in die Top-10-Liste eintragen (Name aus dem Eingabefeld).
   const submitHighscore = useCallback(() => {
     const name = nameInput.trim().slice(0, 24) || "Gast";
-    const total = (song.notes.length + song.notes.filter((n) => n.golden).length) * (1 + PHRASE_BONUS_RATE);
-    const score = total ? Math.round((pointsRef.current / total) * 10000) : 0;
+    const score = Math.min(MAX_SONG_SCORE, Math.round(scorePoints));
     const next = [...readHighscores(song.id, difficulty), { name, score, date: new Date().toISOString() }]
       .sort((a, b) => b.score - a.score)
       .slice(0, 10);
@@ -860,10 +875,15 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         smoothMidiRef.current = m;
         curMidi = m;
         if (activeNote) {
-          let diff = Math.abs(m - activeNote.midi);
-          if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
+          // USDX: Halbton-gerundet, Oktave automatisch, Treffer = Range.
+          const diff = Math.abs(foldTone(Math.round(steady), activeNote.midi) - activeNote.midi);
           const dNow = DIFFICULTIES[difficulty];
-          curColor = diff <= dNow.full ? "#16a34a" : diff <= dNow.tol ? "#eab308" : "#dc2626";
+          curColor =
+            diff <= dNow.range
+              ? "#16a34a"
+              : diff <= dNow.range + 2
+                ? "#eab308"
+                : "#dc2626";
         }
         // Verlauf der letzten ~1,6 s sammeln
         const trail = trailRef.current;
@@ -997,7 +1017,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         if (canvasRef.current.dataset.parts !== nParts) canvasRef.current.dataset.parts = nParts;
       }
     },
-    [song, midiMin, midiMax, difficulty, showLines, octaveTolerant]
+    [song, midiMin, midiMax, difficulty, showLines]
   );
 
   const tick = useCallback(() => {
@@ -1084,34 +1104,24 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
         ? idx
         : -1;
 
-    let fb = "";
-    let tone: FeedbackTone = "bad";
+    // USDX-Wertung: erkannte Tonhöhe auf ganze Halbtöne gerundet, automatisch in
+    // die Oktave der Note geholt; Treffer wenn |tone − note.midi| ≤ Range
+    // (Leicht 2, Mittel 1, Schwer 0 Halbtöne). Jeder getroffene Zeitanteil der
+    // Note bringt anteilig ihre Punkte (entspricht Beat-für-Beat bei USDX);
+    // goldene Noten zählen doppelt (ScoreFactor 2).
     if (steady !== null && active >= 0 && dt > 0) {
-      const m = steady;
       const note = notes[active];
       const dur = Math.max(note.duration, 0.05);
-      let diff = Math.abs(m - note.midi);
-      // Oktav-Toleranz: Frau singt das Original, Mann eine Oktave tiefer.
-      if (octaveTolerant && diff >= 10.5 && diff <= 13.5) diff = Math.abs(diff - 12);
-      const tol = DIFFICULTIES[difficulty].tol;
-      const full = DIFFICULTIES[difficulty].full;
-      const rel = diff / tol;
-      const rating = ratingFor(rel);
-      fb = rating.label;
-      tone = rating.tone;
-
-      // Centgenaue Wertung: volle Punkte bis `full` Halbtöne Abweichung, danach
-      // linear auf 0 bei Erreichen der Toleranzgrenze. Hält der Sänger die Note,
-      // summiert sich der Anteil bis maximal 1.
-      const rate = diff <= full ? 1 : Math.max(0, 1 - (diff - full) / (tol - full));
-      if (rate > 0) {
+      const toneNow = foldTone(Math.round(steady), note.midi);
+      if (Math.abs(toneNow - note.midi) <= DIFFICULTIES[difficulty].range) {
         const prev = noteScoreRef.current[active];
-        const s = Math.min(1, prev + (rate * dt) / dur);
-        if (s > prev) {
-          const delta = s - prev;
+        if (prev < 1) {
+          const add = Math.min(1 - prev, dt / dur);
+          const s = prev + add;
           noteScoreRef.current[active] = s;
-          pointsRef.current += delta * (note.golden ? 2 : 1);
-          if (note.golden) goldenBonusRef.current += delta;
+          const pts = (notePoints[active] ?? 0) * add;
+          if (note.golden) goldenScoreRef.current += pts;
+          else scoreRef.current += pts;
           if (prev < HIT_THRESHOLD && s >= HIT_THRESHOLD) {
             hitCountRef.current += 1;
             if (note.golden) goldenHitRef.current += 1;
@@ -1132,8 +1142,6 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       lastPushRef.current = nowMs;
       setCurrentTime(t);
       setCurrentPitch(steady !== null ? midiToFreq(steady) : null);
-      setFeedback(fb);
-      setFeedbackTone(tone);
       setCurrentLyric(line);
       setSyllScores(
         line >= 0 && lineNotes[line] ? lineNotes[line].map((ni) => noteScoreRef.current[ni] ?? 0) : []
@@ -1142,7 +1150,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       setGoldenHit(goldenHitRef.current);
       setStreak(streakRef.current);
       setMaxStreak(maxStreakRef.current);
-      setScorePoints(pointsRef.current);
+      setScorePoints(
+        Math.round(scoreRef.current + goldenScoreRef.current + phraseBonusRef.current)
+      );
     }
 
     drawCanvas(t, pitch, tEval);
@@ -1152,7 +1162,7 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
       return;
     }
     rafRef.current = requestAnimationFrame(tick);
-  }, [song, duration, drawCanvas, difficulty, finish, octaveTolerant, settlePhrases, lineNotes]);
+  }, [song, duration, drawCanvas, difficulty, finish, settlePhrases, lineNotes, notePoints]);
 
   useEffect(() => {
     if (phase === "running") rafRef.current = requestAnimationFrame(tick);
@@ -1452,19 +1462,9 @@ export default function KaraokeSongPlayer({ song }: { song: KaraokeSongData }) {
           </div>
 
           <div className="mb-5 flex flex-col items-center gap-1">
-            <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
-              <input
-                type="checkbox"
-                checked={octaveTolerant}
-                onChange={(e) => {
-                  const v = e.target.checked;
-                  setOctaveTolerant(v);
-                  writeStorage(OCTAVE_KEY, v ? "1" : "0");
-                }}
-                className="h-4 w-4 accent-brand"
-              />
-              Oktav-Toleranz (eine Oktave tiefer zählt auch)
-            </label>
+            <p className="max-w-sm text-center text-xs text-gray-400">
+              Wie bei UltraStar singt auch die Oktave darunter/darüber mit (Stimmlage egal).
+            </p>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
               <label className="flex items-center gap-2 text-sm font-semibold text-gray-500">
                 <input
